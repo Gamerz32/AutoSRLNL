@@ -213,7 +213,7 @@ Write-Host "[Config] Strict per-game mode: global DXGIEffects is NOT modified (n
 $env:SREXTPATH = $normDir
 Write-Host "[Config] Set User SREXTPATH = $normDir" -ForegroundColor Green
 
-# 3. Sync Microsoft Auto SR runtime DLLs & Lunar Lake models (auto-installs 9PDJP3D6HQK2 via winget if missing)
+# 3. Sync Microsoft Auto SR runtime DLLs & Lunar Lake models (from package\ MSIX or local WindowsApps)
 $updateArgs = @{
     InstallDir      = $InstallDir
     ModelPreset     = $ModelPreset

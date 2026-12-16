@@ -51,6 +51,15 @@ New-Item -ItemType Directory -Force -Path (Join-Path $PkgRoot "bin") | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $PkgRoot "scripts") | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $PkgRoot "config") | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $PkgRoot "models") | Out-Null
+New-Item -ItemType Directory -Force -Path (Join-Path $PkgRoot "package") | Out-Null
+
+# If user placed a Microsoft Auto SR .msix/.msixbundle in package\, include it in the release ZIP
+$localPkgDir = Join-Path $RepoRoot "package"
+if (Test-Path $localPkgDir) {
+    Get-ChildItem -Path $localPkgDir -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.Extension -in ".msixbundle", ".msix", ".appxbundle", ".appx" } |
+        ForEach-Object { Copy-Item $_.FullName (Join-Path $PkgRoot "package\$($_.Name)") -Force }
+}
 
 foreach ($t in $tools) {
     Copy-Item (Join-Path $BuildDir $t[0]) (Join-Path $PkgRoot "bin\$($t[0])") -Force

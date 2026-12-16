@@ -2,11 +2,11 @@
 .SYNOPSIS
     Syncs the latest Microsoft Auto Super Resolution runtime DLLs with Lunar Lake (NPU 4000) support.
 .DESCRIPTION
-    Run this whenever Microsoft Store updates Microsoft.AutoSuperResolution (9PDJP3D6HQK2).
-    If Microsoft.AutoSuperResolution is not yet installed, attempts to install it via winget.
-    Copies the latest Microsoft-signed SuperResExt.dll, onnxruntime.dll, and OpenVINO NPU DLLs
-    into InstallDir (default: %LOCALAPPDATA%\srext), deploys Lunar Lake ONNX models,
-    and optionally precompiles them on NPU 4000.
+    Run this whenever Microsoft updates Microsoft.AutoSuperResolution (9PDJP3D6HQK2).
+    Resolves the runtime from: (1) -MsixPath, (2) a bundled .msixbundle/.msix in the package\ folder,
+    or (3) an existing local WindowsApps installation. Copies the Microsoft-signed SuperResExt.dll,
+    onnxruntime.dll, and OpenVINO NPU DLLs into InstallDir (default: %LOCALAPPDATA%\srext),
+    deploys Lunar Lake ONNX models, and optionally precompiles them on NPU 4000.
 #>
 [CmdletBinding()]
 param(
@@ -15,7 +15,6 @@ param(
     [ValidateSet("QuickSRNetSmall", "XLSR", "Sharpen3x3")]
     [string]$ModelPreset = "QuickSRNetSmall",
     [switch]$PrecompileNPU,
-    [switch]$SkipStoreInstall,
     [float]$SharpenStrength = 0.35
 )
 
@@ -74,6 +73,19 @@ Write-Host "=== AutoSRLNL Runtime Updater ===" -ForegroundColor Cyan
 $sourceDir = $null
 $tempExtract = $null
 
+# If -MsixPath was not passed, check for a bundled .msixbundle / .msix in package\
+if ($MsixPath -eq "") {
+    $pkgFolder = Join-Path $RepoRoot "package"
+    if (Test-Path $pkgFolder) {
+        $bundled = Get-ChildItem -Path $pkgFolder -File -ErrorAction SilentlyContinue |
+                   Where-Object { $_.Extension -in ".msixbundle", ".msix", ".appxbundle", ".appx" } |
+                   Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        if ($bundled) {
+            $MsixPath = $bundled.FullName
+        }
+    }
+}
+
 if ($MsixPath -ne "") {
     if (-not (Test-Path $MsixPath)) { throw "MSIX/MSIXBundle not found: $MsixPath" }
     $tempExtract = Join-Path $env:TEMP ("AutoSRLNL_msix_" + [guid]::NewGuid().ToString("N"))
@@ -92,19 +104,10 @@ if ($MsixPath -ne "") {
     $pkgLabel = Split-Path -Leaf $MsixPath
 } else {
     $pkg = Find-LatestAutoSRPackage
-    if (-not $pkg -and -not $SkipStoreInstall) {
-        $winget = Get-Command winget -ErrorAction SilentlyContinue
-        if ($winget) {
-            Write-Host "[1/4] Microsoft.AutoSuperResolution not found. Installing from Microsoft Store via winget (9PDJP3D6HQK2)..." -ForegroundColor Yellow
-            & winget install --id 9PDJP3D6HQK2 --source msstore --accept-package-agreements --accept-source-agreements
-            $pkg = Find-LatestAutoSRPackage
-        }
-    }
     if (-not $pkg) {
-        Write-Warning "Microsoft.AutoSuperResolution (x64) is not installed on this PC."
-        Write-Host "Install it from Microsoft Store (Product ID: 9PDJP3D6HQK2):" -ForegroundColor Yellow
-        Write-Host "  https://apps.microsoft.com/detail/9PDJP3D6HQK2" -ForegroundColor Yellow
-        Write-Host "Or pass -MsixPath <path-to-msixbundle>." -ForegroundColor Yellow
+        Write-Warning "Microsoft.AutoSuperResolution (x64) was not found in package\ or WindowsApps."
+        Write-Host "Place the Microsoft Auto SR .msixbundle/.msix inside the 'package\' folder, or pass:" -ForegroundColor Yellow
+        Write-Host "  .\scripts\Install-AutoSRLNL.ps1 -MsixPath <path-to-msixbundle>" -ForegroundColor Yellow
         exit 1
     }
     $sourceDir = $pkg.Path

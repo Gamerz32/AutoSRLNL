@@ -6,16 +6,15 @@
 - **Zero binary patching:** Uses Microsoft's unmodified, Microsoft-signed `SuperResExt.dll` and OpenVINO NPU runtime via `SRExtConfig` (`bTreatUnknownAsLnlptl` + `.onnx` loading).
 - **Anti-cheat safe by default:** Strict **per-game opt-in only** (never modifies global `DXGIEffects`), plus an automatic anti-cheat detector that skips games containing Easy Anti-Cheat, BattlEye, Vanguard, EA Anti-Cheat, etc.
 - **Automatic compatible-game detection:** Scans Steam, Epic Games, Ubisoft, GOG, and DirectX preferences against `config/compatible-games.json` (or a remote `-GamesListUrl`) to automatically enable verified Auto SR titles without manual setup—while still supporting manual `-AddGame` / `-RemoveGame`.
-- **1-click install & update:** Automatically installs Microsoft's official Auto SR package (`9PDJP3D6HQK2`) via `winget` if missing, stages cleanly into `%LOCALAPPDATA%\srext` (no `C:\` root folder needed), and includes double-click `Install.cmd`, `Update.cmd`, and `Uninstall.cmd` launchers.
+- **1-click install & update:** Automatically uses a bundled Microsoft Auto SR `.msixbundle`/`.msix` from `package\` (or falls back to an existing `WindowsApps` installation), stages cleanly into `%LOCALAPPDATA%\srext`, and includes double-click `Install.cmd`, `Update.cmd`, and `Uninstall.cmd` launchers.
 
 ---
 
 ## Quick Start (Any Lunar Lake PC)
 
-1. Extract `AutoSRLNL-v1.0.0-win64.zip` (or clone this repo).
+1. Extract `AutoSRLNL-v1.0.0-win64.zip` (or clone this repo and place the Microsoft Auto SR `.msixbundle` in `package\`).
 2. Double-click **`Install.cmd`** (or run `.\scripts\Install-AutoSRLNL.ps1`).
-   - Automatically installs Microsoft Auto SR (`9PDJP3D6HQK2`) via `winget` if not already present.
-   - Stages the runtime + Lunar Lake `.onnx` models into `%LOCALAPPDATA%\srext`.
+   - Extracts the Microsoft-signed Auto SR runtime from `package\` (or local `WindowsApps`) and stages it with Lunar Lake `.onnx` models into `%LOCALAPPDATA%\srext`.
    - Scans your installed games against `config\compatible-games.json` and enables only safe, non-anti-cheat titles.
 3. On Windows 11 builds where `AutoSR.LoadFromPath` is gated by Velocity, enable feature ID `60066416` with ViVeTool (Administrator) and reboot:
    ```cmd
