@@ -47,6 +47,7 @@ foreach ($t in $tools) {
 # 2. Assemble clean portable package (zero Microsoft proprietary DLLs included)
 Write-Host "[2/3] Assembling portable package layout at $PkgRoot ..."
 if (Test-Path $PkgRoot) { Remove-Item -Recurse -Force $PkgRoot }
+New-Item -ItemType Directory -Force -Path (Join-Path $PkgRoot "assets") | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $PkgRoot "bin") | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $PkgRoot "scripts") | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $PkgRoot "config") | Out-Null
@@ -67,23 +68,38 @@ foreach ($t in $tools) {
 Copy-Item (Join-Path $RepoRoot "scripts\Install-AutoSRLNL.ps1")   (Join-Path $PkgRoot "scripts\") -Force
 Copy-Item (Join-Path $RepoRoot "scripts\Update-AutoSRLNL.ps1")    (Join-Path $PkgRoot "scripts\") -Force
 Copy-Item (Join-Path $RepoRoot "scripts\Uninstall-AutoSRLNL.ps1") (Join-Path $PkgRoot "scripts\") -Force
+Copy-Item (Join-Path $RepoRoot "scripts\Check-AutoSRLNL.ps1")     (Join-Path $PkgRoot "scripts\") -Force
+Copy-Item (Join-Path $RepoRoot "scripts\AutoSRLNL-UI.ps1")        (Join-Path $PkgRoot "scripts\") -Force
 Copy-Item (Join-Path $RepoRoot "config\compatible-games.json")    (Join-Path $PkgRoot "config\") -Force
+if (Test-Path (Join-Path $RepoRoot "assets\logo.png")) {
+    Copy-Item (Join-Path $RepoRoot "assets\logo.png")             (Join-Path $PkgRoot "assets\logo.png") -Force
+}
+Copy-Item (Join-Path $RepoRoot "AutoSRLNL-UI.cmd")                (Join-Path $PkgRoot "AutoSRLNL-UI.cmd") -Force
 Copy-Item (Join-Path $RepoRoot "Install.cmd")                     (Join-Path $PkgRoot "Install.cmd") -Force
 Copy-Item (Join-Path $RepoRoot "Update.cmd")                      (Join-Path $PkgRoot "Update.cmd") -Force
+Copy-Item (Join-Path $RepoRoot "Status.cmd")                      (Join-Path $PkgRoot "Status.cmd") -Force
 Copy-Item (Join-Path $RepoRoot "Uninstall.cmd")                   (Join-Path $PkgRoot "Uninstall.cmd") -Force
 Copy-Item (Join-Path $RepoRoot "README.md")                       (Join-Path $PkgRoot "README.md") -Force
 
-# Pre-generate default Lunar Lake ONNX models
+# Pre-generate default Lunar Lake ONNX models (1080p, 1200p, 1440p, 1600p, 2.8K OLED)
 $makeOnnx = Join-Path $PkgRoot "bin\make_onnx_sr.exe"
 $specs = @(
     @("640_899_1920_1080.onnx",    1920, 1080, 0.35),
     @("640_899_1920_1080_p.onnx",  1920, 1080, 0.25),
     @("640_899_1920_1200.onnx",    1920, 1200, 0.35),
     @("640_899_1920_1200_p.onnx",  1920, 1200, 0.25),
+    @("640_899_2560_1440.onnx",    2560, 1440, 0.35),
+    @("640_899_2560_1440_p.onnx",  2560, 1440, 0.25),
+    @("900_1279_2560_1440.onnx",   2560, 1440, 0.30),
+    @("900_1279_2560_1440_p.onnx", 2560, 1440, 0.20),
     @("640_899_2560_1600.onnx",    2560, 1600, 0.35),
     @("640_899_2560_1600_p.onnx",  2560, 1600, 0.25),
     @("900_1279_2560_1600.onnx",   2560, 1600, 0.30),
-    @("900_1279_2560_1600_p.onnx", 2560, 1600, 0.20)
+    @("900_1279_2560_1600_p.onnx", 2560, 1600, 0.20),
+    @("640_899_2880_1800.onnx",    2880, 1800, 0.35),
+    @("640_899_2880_1800_p.onnx",  2880, 1800, 0.25),
+    @("900_1279_2880_1800.onnx",   2880, 1800, 0.30),
+    @("900_1279_2880_1800_p.onnx", 2880, 1800, 0.20)
 )
 foreach ($s in $specs) {
     & $makeOnnx (Join-Path $PkgRoot "models\$($s[0])") $s[1] $s[2] $s[3]
