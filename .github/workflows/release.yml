@@ -1,0 +1,113 @@
+name: Build & Publish Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. 1.0.0)'
+        required: true
+        default: '1.0.0'
+      msix_url:
+        description: 'Optional direct URL to Microsoft.AutoSuperResolution .msix/.msixbundle (leave blank to auto-fetch latest 9PDJP3D6HQK2)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine version
+        id: ver
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $v = "${{ inputs.version }}".TrimStart('v')
+          } else {
+            $v = "${{ github.ref_name }}".TrimStart('v')
+          }
+          "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "tag=v$v"    | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Building release v$v"
+
+      - name: Build AutoSRLNL portable ZIP
+        shell: powershell
+        run: |
+          .\scripts\Build-Package.ps1 -Version "${{ steps.ver.outputs.version }}"
+
+      - name: Fetch latest Microsoft Auto Super Resolution package (9PDJP3D6HQK2)
+        shell: pwsh
+        run: |
+          $msixUrl = "${{ inputs.msix_url }}"
+          $outDir = "dist"
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+
+          if ($msixUrl -ne "") {
+            $leaf = Split-Path -Leaf ([uri]$msixUrl).AbsolutePath
+            if (-not ($leaf -match '\.(msix|msixbundle|appx|appxbundle)$')) {
+              $leaf = "Microsoft.AutoSuperResolution_x64.msixbundle"
+            }
+            Write-Host "Downloading custom MSIX from $msixUrl -> $outDir\$leaf"
+            curl.exe -fsSL -o "$outDir\$leaf" $msixUrl
+          } else {
+            try {
+              Write-Host "Querying Microsoft Store catalog for 9PDJP3D6HQK2 (Auto Super Resolution)..."
+              $resp = Invoke-WebRequest -Uri "https://store.rg-adguard.net/api/GetFiles" `
+                -Method Post `
+                -ContentType "application/x-www-form-urlencoded" `
+                -Body "type=ProductId&url=9PDJP3D6HQK2&ring=RP&lang=en-US" `
+                -TimeoutSec 30
+
+              $links = [regex]::Matches($resp.Content, '<a href="([^"]+)"[^>]*>([^<]+)</a>') | ForEach-Object {
+                [pscustomobject]@{
+                  Url  = $_.Groups[1].Value
+                  Name = $_.Groups[2].Value
+                }
+              }
+
+              # Prefer x64 msixbundle or x64 msix for Microsoft.AutoSuperResolution
+              $pkg = $links | Where-Object {
+                $_.Name -match '^Microsoft\.AutoSuperResolution2?_.*\.(msixbundle|msix)$' -and
+                ($_.Name -match 'x64' -or $_.Name -match '\.msixbundle$')
+              } | Sort-Object Name -Descending | Select-Object -First 1
+
+              if ($pkg) {
+                Write-Host "Downloading $($pkg.Name) ..."
+                curl.exe -fsSL -o "$outDir\$($pkg.Name)" $pkg.Url
+                Get-Item "$outDir\$($pkg.Name)" | Select-Object Name, Length
+              } else {
+                Write-Warning "Could not find x64 Microsoft.AutoSuperResolution .msix/.msixbundle in Store response; releasing ZIP only."
+              }
+            } catch {
+              Write-Warning "Failed to auto-fetch Microsoft Auto SR package ($($_.Exception.Message)); releasing ZIP only."
+            }
+          }
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: AutoSRLNL ${{ steps.ver.outputs.tag }}
+          generate_release_notes: true
+          body: |
+            ## AutoSRLNL ${{ steps.ver.outputs.tag }} — Windows Auto SR for Intel Core Ultra Series 2 (Lunar Lake)
+
+            ### Quick Install
+            1. Download **both** `AutoSRLNL-v${{ steps.ver.outputs.version }}-win64.zip` and the attached `Microsoft.AutoSuperResolution*.msix` / `.msixbundle` into the same folder (e.g., `Downloads`).
+            2. Extract `AutoSRLNL-v${{ steps.ver.outputs.version }}-win64.zip`.
+            3. Double-click **`Install.cmd`** — it automatically detects the adjacent `.msix` / `.msixbundle`, stages the runtime into `%LOCALAPPDATA%\srext`, and enables safe compatible games (skipping anti-cheat titles).
+            4. *(If gated on your Windows 11 build)* Enable Velocity feature `60066416` with ViVeTool as Administrator and reboot:
+               ```cmd
+               vivetool /enable /id:60066416
+               ```
+          files: |
+            dist/AutoSRLNL-v${{ steps.ver.outputs.version }}-win64.zip
+            dist/Microsoft.AutoSuperResolution*.msix*
