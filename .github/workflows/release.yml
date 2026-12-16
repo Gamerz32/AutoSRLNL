@@ -11,15 +11,18 @@ on:
         required: true
         default: '1.0.0'
 
-permissions:
-  contents: write
+permissions: {}
 
 jobs:
   release:
     runs-on: windows-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Determine version
         id: ver
@@ -30,6 +33,9 @@ jobs:
           } else {
             $v = "${{ github.ref_name }}".TrimStart('v')
           }
+          if ($v -notmatch '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$') {
+            throw "Invalid semantic version: $v"
+          }
           "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "tag=v$v"    | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           Write-Host "Building release v$v"
@@ -39,8 +45,22 @@ jobs:
         run: |
           .\scripts\Build-Package.ps1 -Version "${{ steps.ver.outputs.version }}"
 
+      - name: Generate SHA-256 checksums
+        shell: pwsh
+        run: |
+          $zip = "dist/AutoSRLNL-v${{ steps.ver.outputs.version }}-win64.zip"
+          $hash = (Get-FileHash -Path $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          $leaf = Split-Path -Leaf $zip
+          "$hash  $leaf" | Out-File -FilePath "dist/SHA256SUMS.txt" -Encoding ascii
+          Get-Content "dist/SHA256SUMS.txt"
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-path: 'dist/AutoSRLNL-v${{ steps.ver.outputs.version }}-win64.zip'
+
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
           name: AutoSRLNL ${{ steps.ver.outputs.tag }}
@@ -51,7 +71,11 @@ jobs:
             ### Quick Install
             1. Install Microsoft's official [**Automatic Super Resolution**](https://apps.microsoft.com/detail/9pdjp3d6hqk2) package from the Microsoft Store.
             2. Download and extract **`AutoSRLNL-v${{ steps.ver.outputs.version }}-win64.zip`**.
-            3. Double-click **`Install.cmd`** — it syncs the installed Auto SR runtime into `%LOCALAPPDATA%\srext`, deploys the Lunar Lake NPU 4000 models (**Balanced** mode by default), and enables safe compatible games (skipping anti-cheat titles).
+            3. Double-click **`Install.cmd`** — it verifies and syncs the signed Auto SR runtime into `%LOCALAPPDATA%\srext`, deploys the Lunar Lake NPU 4000 models (**Balanced** mode by default), and enables safe compatible games (skipping anti-cheat titles).
             4. If Windows feature `60066416` is not already enabled on your build, the installer will offer to enable it via ViVeTool and prompt for a restart.
+
+            ### Verification
+            Verify the archive integrity against the attached `SHA256SUMS.txt` or via GitHub Artifact Attestations (`gh attestation verify`).
           files: |
             dist/AutoSRLNL-v${{ steps.ver.outputs.version }}-win64.zip
+            dist/SHA256SUMS.txt
