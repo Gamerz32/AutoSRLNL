@@ -38,7 +38,7 @@ function Get-PersistedInstallDirArgs {
 # Main Form
 $form = New-Object System.Windows.Forms.Form
 $form.Text = "AutoSRLNL — Automatic Super Resolution for Lunar Lake"
-$form.Size = New-Object System.Drawing.Size(720, 680)
+$form.Size = New-Object System.Drawing.Size(720, 706)
 $form.StartPosition = "CenterScreen"
 $form.FormBorderStyle = "FixedDialog"
 $form.MaximizeBox = $false
@@ -215,7 +215,7 @@ $grpMode = New-Object System.Windows.Forms.GroupBox
 $grpMode.Text = "Upscaling Mode"
 $grpMode.Font = New-Object System.Drawing.Font("Segoe UI Semibold", 9.5)
 $grpMode.Location = New-Object System.Drawing.Point(16, 210)
-$grpMode.Size = New-Object System.Drawing.Size(674, 126)
+$grpMode.Size = New-Object System.Drawing.Size(674, 150)
 $form.Controls.Add($grpMode)
 
 $rbBalanced = New-Object System.Windows.Forms.RadioButton
@@ -248,11 +248,37 @@ $chkPrecompile.Location = New-Object System.Drawing.Point(14, 96)
 $chkPrecompile.Size = New-Object System.Drawing.Size(640, 22)
 $grpMode.Controls.Add($chkPrecompile)
 
+$chkWinSettings = New-Object System.Windows.Forms.CheckBox
+$chkWinSettings.Text = "Enable Windows Settings Auto SR toggle (Not Recommended — enables global Auto SR; may affect anti-cheat games)"
+$chkWinSettings.Font = New-Object System.Drawing.Font("Segoe UI", 8.5)
+$chkWinSettings.ForeColor = [System.Drawing.Color]::FromArgb(165, 42, 42)
+$chkWinSettings.Location = New-Object System.Drawing.Point(14, 120)
+$chkWinSettings.Size = New-Object System.Drawing.Size(650, 22)
+$grpMode.Controls.Add($chkWinSettings)
+
+$script:SuppressWinSettingsPrompt = $false
+$chkWinSettings.Add_CheckedChanged({
+    if ($script:SuppressWinSettingsPrompt) { return }
+    if ($chkWinSettings.Checked) {
+        $warn = [System.Windows.Forms.MessageBox]::Show(
+            "NOT RECOMMENDED:`n`nEnabling the Windows Settings Auto SR toggle adds a SystemSettings.exe DirectX override and turns on global Auto SR (DirectXUserGlobalSettings).`n`nThis can apply Auto SR globally to games outside the safe list, including multiplayer / anti-cheat titles.`n`nAre you sure you want to enable this?",
+            "Experimental System Setting Warning",
+            "YesNo",
+            "Warning"
+        )
+        if ($warn -ne [System.Windows.Forms.DialogResult]::Yes) {
+            $script:SuppressWinSettingsPrompt = $true
+            $chkWinSettings.Checked = $false
+            $script:SuppressWinSettingsPrompt = $false
+        }
+    }
+})
+
 # 3. Interactive Compatible Games Checklist
 $grpGames = New-Object System.Windows.Forms.GroupBox
 $grpGames.Text = "Compatible Games (Check to Enable Auto SR — Anti-Cheat Games Protected)"
 $grpGames.Font = New-Object System.Drawing.Font("Segoe UI Semibold", 9.5)
-$grpGames.Location = New-Object System.Drawing.Point(16, 344)
+$grpGames.Location = New-Object System.Drawing.Point(16, 368)
 $grpGames.Size = New-Object System.Drawing.Size(674, 224)
 $form.Controls.Add($grpGames)
 
@@ -322,14 +348,14 @@ $btnInstall.BackColor = [System.Drawing.Color]::FromArgb(0, 120, 212)
 $btnInstall.ForeColor = [System.Drawing.Color]::White
 $btnInstall.FlatStyle = "Flat"
 $btnInstall.FlatAppearance.BorderSize = 0
-$btnInstall.Location = New-Object System.Drawing.Point(16, 582)
+$btnInstall.Location = New-Object System.Drawing.Point(16, 606)
 $btnInstall.Size = New-Object System.Drawing.Size(300, 38)
 $form.Controls.Add($btnInstall)
 
 $btnUpdate = New-Object System.Windows.Forms.Button
 $btnUpdate.Text = "Update Runtime"
 $btnUpdate.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
-$btnUpdate.Location = New-Object System.Drawing.Point(328, 582)
+$btnUpdate.Location = New-Object System.Drawing.Point(328, 606)
 $btnUpdate.Size = New-Object System.Drawing.Size(172, 38)
 $form.Controls.Add($btnUpdate)
 
@@ -337,7 +363,7 @@ $btnUninstall = New-Object System.Windows.Forms.Button
 $btnUninstall.Text = "Uninstall"
 $btnUninstall.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
 $btnUninstall.ForeColor = [System.Drawing.Color]::FromArgb(180, 35, 24)
-$btnUninstall.Location = New-Object System.Drawing.Point(512, 582)
+$btnUninstall.Location = New-Object System.Drawing.Point(512, 606)
 $btnUninstall.Size = New-Object System.Drawing.Size(178, 38)
 $form.Controls.Add($btnUninstall)
 
@@ -378,6 +404,10 @@ function Refresh-Status {
         "Sharpen3x3"      { $rbPerf.Checked = $true }
         "QuickSRNetSmall" { $rbBalanced.Checked = $true }
     }
+
+    $script:SuppressWinSettingsPrompt = $true
+    $chkWinSettings.Checked = [bool]$s.GlobalAutoSR
+    $script:SuppressWinSettingsPrompt = $false
 
     # Populate interactive game checklist
     $script:SuppressItemCheck = $true
@@ -491,8 +521,14 @@ $btnApplyGames.Add_Click({
 
 $btnInstall.Add_Click({
     $p = @{ ModelPreset = (Get-SelectedPreset); InstallDir = (Get-PersistedInstallDir) }
-    $sw = if ($chkPrecompile.Checked) { @("PrecompileNPU") } else { @() }
-    Start-ScriptCommandAsync "Install / Apply" $InstallPs1 $p $sw
+    $sw = [System.Collections.Generic.List[string]]::new()
+    if ($chkPrecompile.Checked) { [void]$sw.Add("PrecompileNPU") }
+    if ($chkWinSettings.Checked) {
+        [void]$sw.Add("EnableWindowsSettingsToggle")
+    } else {
+        [void]$sw.Add("DisableWindowsSettingsToggle")
+    }
+    Start-ScriptCommandAsync "Install / Apply" $InstallPs1 $p $sw.ToArray()
 })
 
 $btnUpdate.Add_Click({

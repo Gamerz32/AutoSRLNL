@@ -173,9 +173,34 @@ $p2.Controls.Add($wRbPerf)
 
 $wChkPrecompile = New-Object System.Windows.Forms.CheckBox
 $wChkPrecompile.Text = "Precompile AI models onto my NPU right away (takes ~1 minute now, skips first-launch delay)"
-$wChkPrecompile.Location = New-Object System.Drawing.Point(24, 206)
-$wChkPrecompile.Size = New-Object System.Drawing.Size(576, 28)
+$wChkPrecompile.Location = New-Object System.Drawing.Point(24, 200)
+$wChkPrecompile.Size = New-Object System.Drawing.Size(576, 26)
 $p2.Controls.Add($wChkPrecompile)
+
+$wChkWinSettings = New-Object System.Windows.Forms.CheckBox
+$wChkWinSettings.Text = "Enable Windows Settings Auto SR toggle (Not Recommended — global Auto SR, may affect anti-cheat)"
+$wChkWinSettings.ForeColor = [System.Drawing.Color]::FromArgb(165, 42, 42)
+$wChkWinSettings.Location = New-Object System.Drawing.Point(24, 234)
+$wChkWinSettings.Size = New-Object System.Drawing.Size(576, 28)
+$p2.Controls.Add($wChkWinSettings)
+
+$script:WizSuppressWinSettings = $false
+$wChkWinSettings.Add_CheckedChanged({
+    if ($script:WizSuppressWinSettings) { return }
+    if ($wChkWinSettings.Checked) {
+        $warn = [System.Windows.Forms.MessageBox]::Show(
+            "NOT RECOMMENDED:`n`nThis adds a SystemSettings.exe DirectX override and enables global Auto SR so the toggle can appear in Windows Settings.`n`nBecause Auto SR is then enabled globally, it may affect multiplayer / anti-cheat games. Continue?",
+            "Experimental System Setting Warning",
+            "YesNo",
+            "Warning"
+        )
+        if ($warn -ne [System.Windows.Forms.DialogResult]::Yes) {
+            $script:WizSuppressWinSettings = $true
+            $wChkWinSettings.Checked = $false
+            $script:WizSuppressWinSettings = $false
+        }
+    }
+})
 
 # --- STEP 3: Select Games ---
 $lblGamesIntro = New-Object System.Windows.Forms.Label
@@ -358,7 +383,7 @@ Ready to configure AutoSRLNL on your Lunar Lake PC:
   • Upscaling Mode : $preset
   • Precompile NPU : $(if ($wChkPrecompile.Checked) { 'Yes (skips first-launch wait)' } else { 'No (compiles on first game launch)' })
   • Selected Games : $($games.Count) safe game(s)
-  • Anti-Cheat Mode: Strict per-game opt-in only (non-listed games stay untouched)
+  • Anti-Cheat Mode: $(if ($wChkWinSettings.Checked) { 'WARNING: Global Windows Settings toggle enabled (Not Recommended)' } else { 'Strict per-game opt-in only (non-listed games stay untouched)' })
   • Display Models : 1080p, 1200p, 1440p, 1600p, 2.8K OLED + your connected monitor(s)
 
 Click 'Install Now' to stage Microsoft's signed Auto SR runtime and apply your settings.
@@ -405,6 +430,7 @@ $btnNext.Add_Click({
         [void]$parts.Add("-AddGame @($quoted)")
     }
     if ($wChkPrecompile.Checked) { [void]$parts.Add("-PrecompileNPU") }
+    if ($wChkWinSettings.Checked) { [void]$parts.Add("-EnableWindowsSettingsToggle") }
     $srExt = [Environment]::GetEnvironmentVariable("SREXTPATH", "User")
     if (-not [string]::IsNullOrWhiteSpace($srExt)) {
         [void]$parts.Add("-InstallDir $(Format-PsSingleQuote $srExt.TrimEnd('\'))")
