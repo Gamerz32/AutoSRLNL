@@ -1,0 +1,66 @@
+# AutoSRLNL
+
+**Windows 11 Automatic Super Resolution (Auto SR) enabler, updater, and portable packager for Intel Core Ultra Series 2 ("Lunar Lake", NPU 4000 / `DEV_643E`).**
+
+## Highlights
+- **Zero binary patching:** Uses Microsoft's unmodified, Microsoft-signed `SuperResExt.dll` and OpenVINO NPU runtime via `SRExtConfig` (`bTreatUnknownAsLnlptl` + `.onnx` loading).
+- **Anti-cheat safe by default:** Strict **per-game opt-in only** (never modifies global `DXGIEffects`), plus an automatic anti-cheat detector that skips games containing Easy Anti-Cheat, BattlEye, Vanguard, EA Anti-Cheat, etc.
+- **Automatic compatible-game detection:** Scans Steam, Epic Games, Ubisoft, GOG, and DirectX preferences against `config/compatible-games.json` (or a remote `-GamesListUrl`) to automatically enable verified Auto SR titles without manual setup—while still supporting manual `-AddGame` / `-RemoveGame`.
+- **1-click install & update:** Automatically installs Microsoft's official Auto SR package (`9PDJP3D6HQK2`) via `winget` if missing, stages cleanly into `%LOCALAPPDATA%\srext` (no `C:\` root folder needed), and includes double-click `Install.cmd`, `Update.cmd`, and `Uninstall.cmd` launchers.
+
+---
+
+## Quick Start (Any Lunar Lake PC)
+
+1. Extract `AutoSRLNL-v1.0.0-win64.zip` (or clone this repo).
+2. Double-click **`Install.cmd`** (or run `.\scripts\Install-AutoSRLNL.ps1`).
+   - Automatically installs Microsoft Auto SR (`9PDJP3D6HQK2`) via `winget` if not already present.
+   - Stages the runtime + Lunar Lake `.onnx` models into `%LOCALAPPDATA%\srext`.
+   - Scans your installed games against `config\compatible-games.json` and enables only safe, non-anti-cheat titles.
+3. On Windows 11 builds where `AutoSR.LoadFromPath` is gated by Velocity, enable feature ID `60066416` with ViVeTool (Administrator) and reboot:
+   ```cmd
+   vivetool /enable /id:60066416
+   ```
+
+### Useful Options
+```powershell
+# Fetch the latest compatible-games.json from GitHub (default) or a custom URL
+.\scripts\Install-AutoSRLNL.ps1 -GamesListUrl "https://raw.githubusercontent.com/Gamerz32/AutoSRLNL/main/config/compatible-games.json"
+
+# Manually add or remove a specific game
+.\scripts\Install-AutoSRLNL.ps1 -AddGame "D:\Games\MyGame\game.exe"
+.\scripts\Install-AutoSRLNL.ps1 -RemoveGame "D:\Games\MyGame\game.exe"
+
+# Precompile models onto Lunar Lake NPU 4000 right away (avoids first-launch compile delay)
+.\scripts\Install-AutoSRLNL.ps1 -PrecompileNPU
+```
+
+---
+
+## Updating When Microsoft Releases a New Auto SR Package
+
+Double-click **`Update.cmd`** or run:
+```powershell
+.\scripts\Update-AutoSRLNL.ps1 -PrecompileNPU
+```
+*(Or pass `-MsixPath <path-to-msixbundle>` to update from a downloaded bundle.)*
+
+---
+
+## Building a Portable Package for Another Lunar Lake PC
+
+Requires Visual Studio with C++ Desktop Build Tools (`vcvars64.bat`). Microsoft's proprietary DLLs are **never** bundled in the ZIP—the installer pulls them from each target PC's Microsoft Store installation.
+
+```powershell
+.\scripts\Build-Package.ps1 -Version 1.0.0
+```
+Outputs `dist\AutoSRLNL-v1.0.0-win64.zip`.
+
+---
+
+## Uninstall
+
+Double-click **`Uninstall.cmd`** or run:
+```powershell
+.\scripts\Uninstall-AutoSRLNL.ps1 -ResetD3DConfig
+```

@@ -1,0 +1,13 @@
+# Build outputs & staged Microsoft binaries (never commit MSFT DLLs)
+build/
+dist/
+stage/
+*.exe
+*.obj
+*.pdb
+*.ilk
+*.dll
+*.epctx
+*.log
+*.zip
+.vs/
