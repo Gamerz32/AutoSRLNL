@@ -22,11 +22,13 @@ if ($InstallDir -eq "") {
 }
 
 $gpuPrefKey = "HKCU:\Software\Microsoft\DirectX\UserGpuPreferences"
+$d3dconfig  = "$env:SystemRoot\System32\d3dconfig.exe"
+$hasD3DConfig = Test-Path $d3dconfig
 if (Test-Path $gpuPrefKey) {
     Remove-ItemProperty -Path $gpuPrefKey -Name "SRExtConfig" -ErrorAction SilentlyContinue
     Write-Host "[Removed] HKCU\...\UserGpuPreferences\SRExtConfig"
 
-    # Strip DXGIEffects=1028 from any per-game or global entries
+    # Strip DXGIEffects=1028 from any per-game or global entries, and remove AutoSRLNL's per-game d3dconfig entries
     $props = (Get-ItemProperty -Path $gpuPrefKey -ErrorAction SilentlyContinue).PSObject.Properties
     foreach ($p in $props) {
         if ($p.Value -is [string] -and $p.Value -match "DXGIEffects=1028") {
@@ -36,6 +38,9 @@ if (Test-Path $gpuPrefKey) {
             } else {
                 New-ItemProperty -Path $gpuPrefKey -Name $p.Name -PropertyType String -Value $cleaned -Force | Out-Null
             }
+            if ($hasD3DConfig -and ($p.Name -match '\.exe$')) {
+                & $d3dconfig apps --remove $p.Name 2>$null | Out-Null
+            }
             Write-Host "[Cleaned] $($p.Name)"
         }
     }
@@ -44,8 +49,7 @@ if (Test-Path $gpuPrefKey) {
 [Environment]::SetEnvironmentVariable("SREXTPATH", $null, "User")
 Write-Host "[Removed] User environment variable SREXTPATH"
 
-$d3dconfig = "$env:SystemRoot\System32\d3dconfig.exe"
-if (Test-Path $d3dconfig) {
+if ($hasD3DConfig) {
     $sysSettingsExe = Join-Path $env:SystemRoot "ImmersiveControlPanel\SystemSettings.exe"
     & $d3dconfig apps --remove $sysSettingsExe 2>$null | Out-Null
     if ($ResetD3DConfig) {
