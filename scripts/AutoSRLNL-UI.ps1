@@ -17,10 +17,72 @@ $InstallPs1 = Join-Path $ScriptDir "Install-AutoSRLNL.ps1"
 $UpdatePs1  = Join-Path $ScriptDir "Update-AutoSRLNL.ps1"
 $UninstallPs1 = Join-Path $ScriptDir "Uninstall-AutoSRLNL.ps1"
 
-function Invoke-ScriptInConsole([string]$ScriptPath, [string[]]$ExtraArgs) {
+function Get-PersistedInstallDirArgs {
+    $srExtPath = [Environment]::GetEnvironmentVariable("SREXTPATH", "User")
+    if (-not [string]::IsNullOrWhiteSpace($srExtPath)) {
+        $dir = $srExtPath.TrimEnd('\')
+        if ($dir.Length -gt 0) {
+            return @("-InstallDir", "`"$dir`"")
+        }
+    }
+    return @()
+}
+
+$script:ActionButtons = @()
+$script:ActiveProcess = $null
+
+function Set-ActionsEnabled([bool]$Enabled) {
+    foreach ($b in $script:ActionButtons) {
+        $b.Enabled = $Enabled
+    }
+    $form.Cursor = if ($Enabled) { [System.Windows.Forms.Cursors]::Default } else { [System.Windows.Forms.Cursors]::AppStarting }
+}
+
+function Start-ScriptAsync([string]$ActionLabel, [string]$ScriptPath, [string[]]$ExtraArgs) {
+    if ($null -ne $script:ActiveProcess -and -not $script:ActiveProcess.HasExited) {
+        [System.Windows.Forms.MessageBox]::Show("Another operation is already running. Please wait for it to finish.", "AutoSRLNL", "OK", "Information") | Out-Null
+        return
+    }
+
     $argList = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$ScriptPath`"") + $ExtraArgs
-    $proc = Start-Process -FilePath "powershell.exe" -ArgumentList $argList -WorkingDirectory $RepoRoot -Wait -PassThru
-    return $proc.ExitCode
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = "powershell.exe"
+    $psi.Arguments = ($argList -join " ")
+    $psi.WorkingDirectory = $RepoRoot
+    $psi.UseShellExecute = $true
+
+    $proc = New-Object System.Diagnostics.Process
+    $proc.StartInfo = $psi
+    $proc.EnableRaisingEvents = $true
+    $proc.SynchronizingObject = $form
+
+    $proc.add_Exited({
+        param($sender, $e)
+        $code = $sender.ExitCode
+        $sender.Dispose()
+        $script:ActiveProcess = $null
+        Set-ActionsEnabled $true
+        Refresh-Status
+        if ($code -ne 0) {
+            [System.Windows.Forms.MessageBox]::Show(
+                "$ActionLabel failed (exit code $code).`n`nCommon cause: Microsoft Automatic Super Resolution is not installed yet from the Microsoft Store.`n`nRun Install.cmd or Status.cmd in a terminal to see the full error details.",
+                "AutoSRLNL — Action Failed",
+                "OK",
+                "Error"
+            ) | Out-Null
+        }
+    }.GetNewClosure())
+
+    Set-ActionsEnabled $false
+    try {
+        [void]$proc.Start()
+        $script:ActiveProcess = $proc
+    } catch {
+        $proc.Dispose()
+        $script:ActiveProcess = $null
+        Set-ActionsEnabled $true
+        [System.Windows.Forms.MessageBox]::Show("Could not launch $ActionLabel`: $($_.Exception.Message)", "AutoSRLNL", "OK", "Error") | Out-Null
+    }
 }
 
 # Main Form
@@ -260,32 +322,22 @@ function Refresh-Status {
     }
 }
 
+$script:ActionButtons = @($btnInstall, $btnUpdate, $btnUninstall, $btnAddGame, $btnRemoveGame, $btnRefresh)
+
 $btnRefresh.Add_Click({ Refresh-Status })
 
 $btnInstall.Add_Click({
     $preset = Get-SelectedPreset
-    $args = @("-ModelPreset", $preset)
+    $args = @("-ModelPreset", $preset) + (Get-PersistedInstallDirArgs)
     if ($chkPrecompile.Checked) { $args += "-PrecompileNPU" }
-    $form.Cursor = [System.Windows.Forms.Cursors]::WaitCursor
-    try {
-        Invoke-ScriptInConsole $InstallPs1 $args | Out-Null
-    } finally {
-        $form.Cursor = [System.Windows.Forms.Cursors]::Default
-        Refresh-Status
-    }
+    Start-ScriptAsync "Install / Apply" $InstallPs1 $args
 })
 
 $btnUpdate.Add_Click({
     $preset = Get-SelectedPreset
-    $args = @("-ModelPreset", $preset)
+    $args = @("-ModelPreset", $preset) + (Get-PersistedInstallDirArgs)
     if ($chkPrecompile.Checked) { $args += "-PrecompileNPU" }
-    $form.Cursor = [System.Windows.Forms.Cursors]::WaitCursor
-    try {
-        Invoke-ScriptInConsole $UpdatePs1 $args | Out-Null
-    } finally {
-        $form.Cursor = [System.Windows.Forms.Cursors]::Default
-        Refresh-Status
-    }
+    Start-ScriptAsync "Update Runtime" $UpdatePs1 $args
 })
 
 $btnAddGame.Add_Click({
@@ -295,8 +347,8 @@ $btnAddGame.Add_Click({
     if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
         $exe = $dlg.FileName
         $preset = Get-SelectedPreset
-        Invoke-ScriptInConsole $InstallPs1 @("-ModelPreset", $preset, "-NoAutoDetectGames", "-SkipViVeTool", "-AddGame", "`"$exe`"") | Out-Null
-        Refresh-Status
+        $args = @("-ModelPreset", $preset, "-NoAutoDetectGames", "-SkipViVeTool", "-AddGame", "`"$exe`"") + (Get-PersistedInstallDirArgs)
+        Start-ScriptAsync "Add Game" $InstallPs1 $args
     }
 })
 
@@ -306,8 +358,8 @@ $btnRemoveGame.Add_Click({
         [System.Windows.Forms.MessageBox]::Show("Select a game from the list first.", "AutoSRLNL", "OK", "Information") | Out-Null
         return
     }
-    Invoke-ScriptInConsole $InstallPs1 @("-NoAutoDetectGames", "-SkipViVeTool", "-RemoveGame", "`"$sel`"") | Out-Null
-    Refresh-Status
+    $args = @("-NoAutoDetectGames", "-SkipViVeTool", "-RemoveGame", "`"$sel`"") + (Get-PersistedInstallDirArgs)
+    Start-ScriptAsync "Remove Game" $InstallPs1 $args
 })
 
 $btnDiag.Add_Click({
@@ -333,14 +385,14 @@ $btnDiag.Add_Click({
 
 $btnUninstall.Add_Click({
     $confirm = [System.Windows.Forms.MessageBox]::Show(
-        "This will remove AutoSRLNL settings, per-game Auto SR entries, and staged runtime files. Continue?",
+        "This will remove AutoSRLNL settings, per-game Auto SR entries, and staged runtime files (your other Direct3D settings will not be touched). Continue?",
         "Uninstall AutoSRLNL",
         "YesNo",
         "Warning"
     )
     if ($confirm -eq [System.Windows.Forms.DialogResult]::Yes) {
-        Invoke-ScriptInConsole $UninstallPs1 @("-ResetD3DConfig") | Out-Null
-        Refresh-Status
+        $args = Get-PersistedInstallDirArgs
+        Start-ScriptAsync "Uninstall" $UninstallPs1 $args
     }
 })
 

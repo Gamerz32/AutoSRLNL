@@ -59,7 +59,7 @@ if ($stageDir -and (Test-Path $stageDir)) {
     $srDll = Join-Path $stageDir "SuperResExt.dll"
     if (Test-Path $srDll) {
         $sig = Get-AuthenticodeSignature -FilePath $srDll
-        $dllValid = ($sig.Status -eq "Valid")
+        $dllValid = ($sig.Status -eq "Valid") -and $sig.SignerCertificate -and ($sig.SignerCertificate.Subject -match 'CN=Microsoft Corporation(,|$)')
     }
     $ptlDir = Join-Path $stageDir "ptl"
     $lnlDir = Join-Path $stageDir "lnl"
