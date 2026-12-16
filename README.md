@@ -1,7 +1,7 @@
 <div align="center">
   <img src="assets/logo.png" alt="AutoSRLNL Logo" width="128" height="128" />
   <h1>AutoSRLNL</h1>
-  <p><strong>Windows 11 Automatic Super Resolution (Auto SR) for Intel Core Ultra Series 2 ("Lunar Lake")</strong></p>
+  <p><strong>Windows 11 Automatic Super Resolution (Auto SR) for Intel Core Ultra Series 2 ("Lunar Lake (LNL)")</strong></p>
 
   <p>
     <a href="https://github.com/Gamerz32/AutoSRLNL/releases/latest">
