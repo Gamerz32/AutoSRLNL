@@ -305,8 +305,8 @@ function Find-InstalledGameRoots {
             $content = Get-Content $vdf -Raw -ErrorAction SilentlyContinue
             [regex]::Matches($content, '"path"\s+"([^"]+)"') | ForEach-Object {
                 $lib = ($_.Groups[1].Value -replace '\\\\', '\')
-                $common = Join-Path $lib "steamapps\common"
-                if (Test-Path $common) { $roots += $common }
+                $common = [System.IO.Path]::Combine($lib, "steamapps\common")
+                if ($common -and (Test-Path $common -ErrorAction SilentlyContinue)) { $roots += $common }
             }
         }
         $defCommon = Join-Path $sp "steamapps\common"
@@ -324,7 +324,15 @@ function Find-InstalledGameRoots {
         }
     }
 
-    # 3. Ubisoft & GOG common locations
+    # 3. Xbox Game Pass / XboxGames folders across all fixed drives
+    try {
+        [System.IO.DriveInfo]::GetDrives() | Where-Object { $_.DriveType -eq 'Fixed' -and $_.IsReady } | ForEach-Object {
+            $xboxDir = Join-Path $_.RootDirectory.FullName "XboxGames"
+            if (Test-Path $xboxDir) { $roots += $xboxDir }
+        }
+    } catch {}
+
+    # 4. Ubisoft & GOG common locations
     foreach ($p in @(
         "${env:ProgramFiles(x86)}\Ubisoft\Ubisoft Game Launcher\games",
         "$env:ProgramFiles\Ubisoft\Ubisoft Game Launcher\games",

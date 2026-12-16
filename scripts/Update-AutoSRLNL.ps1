@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Syncs the latest Microsoft Auto Super Resolution runtime DLLs with Lunar Lake (NPU 4000) support.
 .DESCRIPTION
@@ -243,7 +243,8 @@ if ((Test-Path $officialLnl) -and ((Get-ChildItem $officialLnl -Filter "*.epctx"
     $prebuiltModels = Join-Path $RepoRoot "models"
     if ($makeOnnx) {
         $perfStrength = [math]::Round([math]::Max(0.10, $SharpenStrength - 0.10), 2)
-        $targets = @(
+        $targets = [System.Collections.Generic.List[object]]::new()
+        $baseTargets = @(
             @("640_899_1920_1080",   1920, 1080),
             @("640_899_1920_1200",   1920, 1200),
             @("640_899_2560_1440",   2560, 1440),
@@ -253,6 +254,35 @@ if ((Test-Path $officialLnl) -and ((Get-ChildItem $officialLnl -Filter "*.epctx"
             @("640_899_2880_1800",   2880, 1800),
             @("900_1279_2880_1800",  2880, 1800)
         )
+        $seenKeys = @{}
+        foreach ($bt in $baseTargets) {
+            [void]$targets.Add($bt)
+            $seenKeys[$bt[0]] = $true
+        }
+
+        # Auto-detect connected monitor resolutions (e.g. 3440x1440 ultrawide, 3840x2160 4K, 2256x1504 3:2)
+        try {
+            Add-Type -AssemblyName System.Windows.Forms -ErrorAction SilentlyContinue
+            foreach ($scr in [System.Windows.Forms.Screen]::AllScreens) {
+                $mw = [int]$scr.Bounds.Width
+                $mh = [int]$scr.Bounds.Height
+                if ($mw -ge 1280 -and $mh -ge 720 -and ($mw % 4 -eq 0) -and ($mh % 4 -eq 0)) {
+                    $k1 = "640_899_${mw}_${mh}"
+                    if (-not $seenKeys.ContainsKey($k1)) {
+                        Write-Host "      Detected connected display ${mw}x${mh} — adding custom resolution model target" -ForegroundColor Cyan
+                        [void]$targets.Add(@($k1, $mw, $mh))
+                        $seenKeys[$k1] = $true
+                    }
+                    if ($mh -ge 1400) {
+                        $k2 = "900_1279_${mw}_${mh}"
+                        if (-not $seenKeys.ContainsKey($k2)) {
+                            [void]$targets.Add(@($k2, $mw, $mh))
+                            $seenKeys[$k2] = $true
+                        }
+                    }
+                }
+            }
+        } catch {}
         foreach ($t in $targets) {
             $qualOut = Join-Path $ptlDir "$($t[0]).onnx"
             $perfOut = Join-Path $ptlDir "$($t[0])_p.onnx"

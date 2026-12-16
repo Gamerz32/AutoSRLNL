@@ -65,15 +65,18 @@ if (Test-Path $localPkgDir) {
 foreach ($t in $tools) {
     Copy-Item (Join-Path $BuildDir $t[0]) (Join-Path $PkgRoot "bin\$($t[0])") -Force
 }
+Copy-Item (Join-Path $RepoRoot "scripts\Game-Discovery.ps1")      (Join-Path $PkgRoot "scripts\") -Force
 Copy-Item (Join-Path $RepoRoot "scripts\Install-AutoSRLNL.ps1")   (Join-Path $PkgRoot "scripts\") -Force
 Copy-Item (Join-Path $RepoRoot "scripts\Update-AutoSRLNL.ps1")    (Join-Path $PkgRoot "scripts\") -Force
 Copy-Item (Join-Path $RepoRoot "scripts\Uninstall-AutoSRLNL.ps1") (Join-Path $PkgRoot "scripts\") -Force
 Copy-Item (Join-Path $RepoRoot "scripts\Check-AutoSRLNL.ps1")     (Join-Path $PkgRoot "scripts\") -Force
 Copy-Item (Join-Path $RepoRoot "scripts\AutoSRLNL-UI.ps1")        (Join-Path $PkgRoot "scripts\") -Force
+Copy-Item (Join-Path $RepoRoot "scripts\AutoSRLNL-Setup.ps1")     (Join-Path $PkgRoot "scripts\") -Force
 Copy-Item (Join-Path $RepoRoot "config\compatible-games.json")    (Join-Path $PkgRoot "config\") -Force
 if (Test-Path (Join-Path $RepoRoot "assets\logo.png")) {
     Copy-Item (Join-Path $RepoRoot "assets\logo.png")             (Join-Path $PkgRoot "assets\logo.png") -Force
 }
+Copy-Item (Join-Path $RepoRoot "Setup.cmd")                       (Join-Path $PkgRoot "Setup.cmd") -Force
 Copy-Item (Join-Path $RepoRoot "AutoSRLNL-UI.cmd")                (Join-Path $PkgRoot "AutoSRLNL-UI.cmd") -Force
 Copy-Item (Join-Path $RepoRoot "Install.cmd")                     (Join-Path $PkgRoot "Install.cmd") -Force
 Copy-Item (Join-Path $RepoRoot "Update.cmd")                      (Join-Path $PkgRoot "Update.cmd") -Force
