@@ -14,7 +14,7 @@ param(
     [string]$MsixPath = "",
     [ValidateSet("QuickSRNetSmall", "XLSR", "Sharpen3x3")]
     [string]$ModelPreset = "QuickSRNetSmall",
-    [string]$GamesListUrl = "https://raw.githubusercontent.com/Gamerz32/AutoSRLNL/main/config/compatible-games.json",
+    [string]$GamesListUrl = "",
     [string[]]$AddGame = @(),
     [string[]]$RemoveGame = @(),
     [switch]$NoAutoDetectGames,
@@ -129,13 +129,97 @@ function Disable-GameAutoSR([string]$ExePath) {
     Write-Host "  [Disabled] $fullExe" -ForegroundColor Yellow
 }
 
+function Get-MicrosoftDirectXAppsGames {
+    $map = @{}
+    $sdbFiles = Get-ChildItem -Path "$env:SystemRoot\AppPatch\DirectXApps*.sdb" -ErrorAction SilentlyContinue
+    if (-not $sdbFiles) { return $map }
+
+    if (-not ("AutoSRLNLSdbReader" -as [type])) {
+        $cs = @"
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+
+public static class AutoSRLNLSdbReader {
+    [DllImport("apphelp.dll", CharSet = CharSet.Unicode)]
+    public static extern IntPtr SdbOpenDatabase(string path, int pathType);
+    [DllImport("apphelp.dll")]
+    public static extern void SdbCloseDatabase(IntPtr pdb);
+    [DllImport("apphelp.dll")]
+    public static extern uint SdbFindFirstTag(IntPtr pdb, uint tiParent, ushort tTag);
+    [DllImport("apphelp.dll")]
+    public static extern uint SdbFindNextTag(IntPtr pdb, uint tiParent, uint tiPrev);
+    [DllImport("apphelp.dll")]
+    public static extern IntPtr SdbGetStringTagPtr(IntPtr pdb, uint tiWhich);
+    [DllImport("apphelp.dll")]
+    public static extern ulong SdbReadQWORDTag(IntPtr pdb, uint tiWhich, ulong qwDefault);
+
+    public static List<string[]> ReadAutoSRGames(string path) {
+        var results = new List<string[]>();
+        IntPtr pdb = SdbOpenDatabase(path, 0);
+        if (pdb == IntPtr.Zero) return results;
+        try {
+            uint tiDb = SdbFindFirstTag(pdb, 0, 0x7001);
+            for (uint tiExe = SdbFindFirstTag(pdb, tiDb, 0x7007); tiExe != 0; tiExe = SdbFindNextTag(pdb, tiDb, tiExe)) {
+                uint tiName = SdbFindFirstTag(pdb, tiExe, 0x6001);
+                uint tiApp  = SdbFindFirstTag(pdb, tiExe, 0x6006);
+                string exeName = tiName != 0 ? Marshal.PtrToStringUni(SdbGetStringTagPtr(pdb, tiName)) : "";
+                string appName = tiApp  != 0 ? Marshal.PtrToStringUni(SdbGetStringTagPtr(pdb, tiApp))  : "";
+                if (string.IsNullOrEmpty(exeName)) continue;
+
+                for (uint tiData = SdbFindFirstTag(pdb, tiExe, 0x700F); tiData != 0; tiData = SdbFindNextTag(pdb, tiExe, tiData)) {
+                    uint tiDName = SdbFindFirstTag(pdb, tiData, 0x6001);
+                    string dName = tiDName != 0 ? Marshal.PtrToStringUni(SdbGetStringTagPtr(pdb, tiDName)) : "";
+                    if (dName == "DXGIEffects" || dName.StartsWith("DXGIEffects_Intel", StringComparison.OrdinalIgnoreCase)) {
+                        uint tiQ = SdbFindFirstTag(pdb, tiData, 0x5007);
+                        if (tiQ != 0) {
+                            ulong q = SdbReadQWORDTag(pdb, tiQ, 0);
+                            // Upper 32 bits carry Auto SR platform support flags (0 = non-AutoSR DXGIEffects entry)
+                            if ((q >> 32) != 0) {
+                                results.Add(new string[] { exeName, string.IsNullOrEmpty(appName) ? exeName : appName });
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        } finally {
+            SdbCloseDatabase(pdb);
+        }
+        return results;
+    }
+}
+"@
+        Add-Type -TypeDefinition $cs -ErrorAction SilentlyContinue
+    }
+
+    # Skip overly generic or internal test executable names that could false-match unrelated apps
+    $ignoreExes = @("game.exe", "launcher.exe", "client.exe", "trivflip12.exe", "trivflip11.exe")
+
+    foreach ($sdb in $sdbFiles) {
+        try {
+            $entries = [AutoSRLNLSdbReader]::ReadAutoSRGames($sdb.FullName)
+            foreach ($pair in $entries) {
+                $exeLower = $pair[0].ToLowerInvariant()
+                if ($ignoreExes -contains $exeLower) { continue }
+                if (-not $map.ContainsKey($exeLower)) {
+                    $map[$exeLower] = $pair[1]
+                }
+            }
+        } catch {
+            Write-Warning "Could not read $($sdb.Name): $($_.Exception.Message)"
+        }
+    }
+    return $map
+}
+
 function Get-CompatibleGamesCatalog([string]$Url) {
     if ($Url -ne "") {
         try {
-            Write-Host "[Games] Fetching latest compatible games list from $Url ..." -ForegroundColor Cyan
+            Write-Host "[Games] Fetching extra compatible games list from $Url ..." -ForegroundColor Cyan
             return (Invoke-RestMethod -Uri $Url -TimeoutSec 10)
         } catch {
-            Write-Warning "Could not fetch remote games list ($($_.Exception.Message)); falling back to bundled config\compatible-games.json."
+            Write-Warning "Could not fetch remote games list ($($_.Exception.Message)); using built-in lists."
         }
     }
     $localJson = Join-Path $RepoRoot "config\compatible-games.json"
@@ -224,19 +308,31 @@ if ($MsixPath -ne "") { $updateArgs.MsixPath = $MsixPath }
 if ($PrecompileNPU)   { $updateArgs.PrecompileNPU = $true }
 & (Join-Path $PSScriptRoot "Update-AutoSRLNL.ps1") @updateArgs
 
-# 4. Auto-detect installed compatible games (from Panther Lake / Auto SR compatible catalog)
+# 4. Auto-detect installed compatible games (from Windows DirectXApps.sdb + optional compatible-games.json)
 if (-not $NoAutoDetectGames) {
+    # Primary source: Microsoft's official Windows 11 Auto SR database (updated automatically via Windows Update)
+    $exeMap = Get-MicrosoftDirectXAppsGames
+    $sdbCount = $exeMap.Count
+
+    # Merge any additional titles from compatible-games.json (or custom -GamesListUrl)
     $catalog = Get-CompatibleGamesCatalog $GamesListUrl
     if ($catalog -and $catalog.games) {
-        Write-Host ""
-        Write-Host "[Games] Scanning installed game libraries against $($catalog.games.Count) Auto SR compatible titles..." -ForegroundColor Cyan
-
-        # Build lookup table: lowercase exe name -> game title
-        $exeMap = @{}
         foreach ($g in $catalog.games) {
             foreach ($e in $g.executables) {
-                $exeMap[$e.ToLowerInvariant()] = $g.name
+                $k = $e.ToLowerInvariant()
+                if (-not $exeMap.ContainsKey($k)) {
+                    $exeMap[$k] = $g.name
+                }
             }
+        }
+    }
+
+    if ($exeMap.Count -gt 0) {
+        Write-Host ""
+        if ($sdbCount -gt 0) {
+            Write-Host "[Games] Loaded $sdbCount official Auto SR entries from Windows DirectXApps.sdb (+ $($exeMap.Count - $sdbCount) extra). Scanning installed game libraries..." -ForegroundColor Cyan
+        } else {
+            Write-Host "[Games] Scanning installed game libraries against $($exeMap.Count) compatible executables..." -ForegroundColor Cyan
         }
 
         $foundExes = @{}

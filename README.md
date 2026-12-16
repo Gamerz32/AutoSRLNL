@@ -5,7 +5,7 @@
 ## Highlights
 - **Zero binary patching:** Uses Microsoft's unmodified, Microsoft-signed `SuperResExt.dll` and OpenVINO NPU runtime via `SRExtConfig` (`bTreatUnknownAsLnlptl` + `.onnx` loading).
 - **Anti-cheat safe by default:** Strict **per-game opt-in only** (never modifies global `DXGIEffects`), plus an automatic anti-cheat detector that skips games containing Easy Anti-Cheat, BattlEye, Vanguard, EA Anti-Cheat, etc.
-- **Automatic compatible-game detection:** Scans Steam, Epic Games, Ubisoft, GOG, and DirectX preferences against `config/compatible-games.json` (or a remote `-GamesListUrl`) to automatically enable verified Auto SR titles without manual setup—while still supporting manual `-AddGame` / `-RemoveGame`.
+- **Automatic compatible-game detection (powered by Windows Update):** Reads Microsoft's official Auto SR compatibility database directly from `C:\Windows\AppPatch\DirectXApps.sdb` (automatically updated by Windows Update), scans Steam, Epic Games, Ubisoft, GOG, and DirectX preferences, and enables safe compatible games—while still supporting manual `-AddGame` / `-RemoveGame`.
 - **1-click install & update:** Automatically uses a bundled Microsoft Auto SR `.msixbundle`/`.msix` from `package\` (or falls back to an existing `WindowsApps` installation), stages cleanly into `%LOCALAPPDATA%\srext`, and includes double-click `Install.cmd`, `Update.cmd`, and `Uninstall.cmd` launchers.
 
 ---
@@ -16,7 +16,7 @@
 2. Download and extract **`AutoSRLNL-v1.0.0-win64.zip`**.
 3. Double-click **`Install.cmd`** (or run `.\scripts\Install-AutoSRLNL.ps1`).
    - Syncs the installed Microsoft-signed Auto SR runtime + Lunar Lake `.onnx` models into `%LOCALAPPDATA%\srext`.
-   - Scans your installed games against `config\compatible-games.json` and enables only safe, non-anti-cheat titles.
+   - Scans your installed games against Microsoft's built-in `DirectXApps.sdb` Auto SR list (plus `config\compatible-games.json`) and enables only safe, non-anti-cheat titles.
 3. On Windows 11 builds where `AutoSR.LoadFromPath` is gated by Velocity, enable feature ID `60066416` with ViVeTool (Administrator) and reboot:
    ```cmd
    vivetool /enable /id:60066416
@@ -29,7 +29,7 @@
 .\scripts\Install-AutoSRLNL.ps1 -ModelPreset XLSR              # Quality
 .\scripts\Install-AutoSRLNL.ps1 -ModelPreset Sharpen3x3        # Performance
 
-# Fetch the latest compatible-games.json from GitHub (default) or a custom URL
+# Optional: merge an extra remote compatible-games.json URL on top of Windows' DirectXApps.sdb
 .\scripts\Install-AutoSRLNL.ps1 -GamesListUrl "https://raw.githubusercontent.com/Gamerz32/AutoSRLNL/main/config/compatible-games.json"
 
 # Manually add or remove a specific game
