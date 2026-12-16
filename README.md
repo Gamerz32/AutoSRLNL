@@ -58,6 +58,24 @@ Outputs `dist\AutoSRLNL-v1.0.0-win64.zip`.
 
 ---
 
+## Lunar Lake NPU 4000 Benchmarks (`1920x1200`, `UINT8` NHWC `[1, 1200, 1920, 4]`)
+
+Measured on **Intel Core Ultra 7 268V (Lunar Lake, NPU 4000 / `DEV_643E`)** using Microsoft's bundled `onnxruntime.dll` + `OpenVINOExecutionProvider` (`NPU_QDQ_OPTIMIZATION: YES`, 30 timed frames after 5 warmup frames):
+
+| Model | Type | Avg Latency | Throughput | Notes |
+|---|---|---|---|---|
+| **QuickSRNetSmall (`w8a8`)** | Trained DIV2K 4× SR CNN (INT8) | **23.59 ms** | **42.4 FPS** | Real trained neural SR, wrapped via `tools\wrap_sr_onnx.cpp` |
+| **XLSR (`w8a8`)** | Trained DIV2K 4× SR CNN (INT8) | **27.06 ms** | **37.0 FPS** | Sharper multi-branch trained SR, wrapped via `tools\wrap_sr_onnx.cpp` |
+| **Sharpen3x3 (FP16)** | Lightweight 3×3 Detail Filter | **9.44 ms** | **105.9 FPS** | Default offline preset, ideal for 60–120 FPS targets |
+
+### Wrapping a Trained SR Model (`QuickSRNetSmall` or `XLSR`)
+`tools\wrap_sr_onnx.cpp` wraps any Qualcomm AI Hub `w8a8` `UINT8` NCHW 3-channel SR `.onnx` + `.data` model into a single self-contained Auto SR `UINT8` NHWC `[1, H, W, 4]` `.onnx` file (preserving Alpha):
+```powershell
+.\bin\wrap_sr_onnx.exe <src_w8a8.onnx> <out_autosr.onnx> 1920 1200 4
+```
+
+---
+
 ## Uninstall
 
 Double-click **`Uninstall.cmd`** or run:

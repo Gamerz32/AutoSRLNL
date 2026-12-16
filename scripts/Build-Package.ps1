@@ -29,6 +29,7 @@ New-Item -ItemType Directory -Force -Path $BuildDir | Out-Null
 Write-Host "[1/3] Compiling native x64 tools..."
 $tools = @(
     @("make_onnx_sr.exe",    "tools\make_onnx_sr.cpp",    ""),
+    @("wrap_sr_onnx.exe",    "tools\wrap_sr_onnx.cpp",    ""),
     @("probe_srext.exe",     "tools\probe_srext.cpp",     "advapi32.lib dxcore.lib d3d12.lib dxgi.lib"),
     @("dbg_run.exe",         "tools\dbg_run.cpp",         ""),
     @("test_dx12_autosr.exe","tools\test_dx12_autosr.cpp","d3d12.lib dxgi.lib user32.lib")

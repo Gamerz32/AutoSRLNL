@@ -48,9 +48,16 @@ int wmain(int argc, wchar_t** argv) {
             std::fflush(stdout);
         } else if (ev.dwDebugEventCode == EXCEPTION_DEBUG_EVENT) {
             if (ev.u.Exception.ExceptionRecord.ExceptionCode != EXCEPTION_BREAKPOINT) {
+                if (!ev.u.Exception.dwFirstChance) {
+                    std::printf("[EXC] code=0x%08lX at %p (addr=%p)\n",
+                                ev.u.Exception.ExceptionRecord.ExceptionCode,
+                                ev.u.Exception.ExceptionRecord.ExceptionAddress,
+                                (void*)ev.u.Exception.ExceptionRecord.ExceptionInformation[1]);
+                }
                 cont = DBG_EXCEPTION_NOT_HANDLED;
             }
         } else if (ev.dwDebugEventCode == EXIT_PROCESS_DEBUG_EVENT) {
+            std::printf("[dbg_run] Child exited with code 0x%08lX\n", ev.u.ExitProcess.dwExitCode);
             ContinueDebugEvent(ev.dwProcessId, ev.dwThreadId, cont);
             break;
         }
