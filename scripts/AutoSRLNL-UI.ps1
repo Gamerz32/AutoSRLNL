@@ -473,30 +473,71 @@ $btnVerifyNpu.Add_Click({
         $psi.RedirectStandardOutput = $true
         $psi.RedirectStandardError = $true
         $psi.CreateNoWindow = $true
-        $p = [System.Diagnostics.Process]::Start($psi)
-        $out = $p.StandardOutput.ReadToEnd()
-        $err = $p.StandardError.ReadToEnd()
-        $p.WaitForExit(15000) | Out-Null
 
-        if ($p.ExitCode -eq 0 -and ($out -match "DSRExGetProperties.*hr=0x00000000" -or $out -match "Intel.*AI Boost|DEV_643E|NPU")) {
+        $p = New-Object System.Diagnostics.Process
+        $p.StartInfo = $psi
+        $p.EnableRaisingEvents = $true
+        $p.SynchronizingObject = $form
+
+        [void]$p.Start()
+        $outTask = $p.StandardOutput.ReadToEndAsync()
+        $errTask = $p.StandardError.ReadToEndAsync()
+
+        $probeState = [pscustomobject]@{ Done = $false }
+        $timer = New-Object System.Windows.Forms.Timer
+        $timer.Interval = 15000
+
+        $timer.Add_Tick({
+            if ($probeState.Done) { return }
+            $probeState.Done = $true
+            $timer.Stop()
+            $timer.Dispose()
+            try { if (-not $p.HasExited) { $p.Kill() } } catch {}
+            try { $p.Dispose() } catch {}
+            Set-ActionsEnabled $true
             [System.Windows.Forms.MessageBox]::Show(
-                "Intel Lunar Lake NPU 4000 verified and ready!`n`nSuperResExt.dll initialized cleanly on your NPU.`n`nDetails:`n$($out.Trim())",
-                "Verify NPU — Success",
-                "OK",
-                "Information"
-            ) | Out-Null
-        } else {
-            [System.Windows.Forms.MessageBox]::Show(
-                "NPU verification returned exit code $($p.ExitCode).`n`nMake sure your Intel NPU driver is up to date and AutoSRLNL is installed.`n`nOutput:`n$($out.Trim())`n$($err.Trim())",
-                "Verify NPU — Check Required",
+                "NPU verification timed out after 15 seconds while initializing SuperResExt.dll.`n`nMake sure your Intel NPU driver is up to date and try again.",
+                "Verify NPU — Timed Out",
                 "OK",
                 "Warning"
             ) | Out-Null
-        }
+        }.GetNewClosure())
+
+        $p.add_Exited({
+            param($sender, $e)
+            if ($probeState.Done) { return }
+            $probeState.Done = $true
+            $timer.Stop()
+            $timer.Dispose()
+            $code = $sender.ExitCode
+            $out = if ($outTask.Wait(2000)) { $outTask.Result } else { "" }
+            $err = if ($errTask.Wait(2000)) { $errTask.Result } else { "" }
+            $sender.Dispose()
+            Set-ActionsEnabled $true
+
+            $tableOk = ($out -match 'DSRExGetVersionedFunctionTable\(v2\)\s+hr=0x00000000')
+            $varOk   = ($out -match 'GetNumVariants\(\)\s*=\s*([1-9]\d*)')
+            if ($code -eq 0 -and $tableOk -and $varOk) {
+                [System.Windows.Forms.MessageBox]::Show(
+                    "Intel Lunar Lake NPU 4000 verified and ready!`n`nSuperResExt.dll initialized cleanly on your NPU ($($Matches[1]) model variant(s) loaded).`n`nDetails:`n$($out.Trim())",
+                    "Verify NPU — Success",
+                    "OK",
+                    "Information"
+                ) | Out-Null
+            } else {
+                [System.Windows.Forms.MessageBox]::Show(
+                    "NPU verification failed (exit code $code).`n`nMake sure AutoSRLNL is installed (SRExtConfig set) and your Intel NPU driver is up to date.`n`nOutput:`n$($out.Trim())`n$($err.Trim())",
+                    "Verify NPU — Check Required",
+                    "OK",
+                    "Warning"
+                ) | Out-Null
+            }
+        }.GetNewClosure())
+
+        $timer.Start()
     } catch {
-        [System.Windows.Forms.MessageBox]::Show("Failed to run NPU probe: $($_.Exception.Message)", "Verify NPU", "OK", "Error") | Out-Null
-    } finally {
         Set-ActionsEnabled $true
+        [System.Windows.Forms.MessageBox]::Show("Failed to run NPU probe: $($_.Exception.Message)", "Verify NPU", "OK", "Error") | Out-Null
     }
 })
 

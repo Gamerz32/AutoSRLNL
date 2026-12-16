@@ -280,5 +280,5 @@ int wmain(int argc, wchar_t** argv) {
     }
 
     FreeLibrary(hMod);
-    return 0;
+    return FAILED(hr) ? 3 : 0;
 }
