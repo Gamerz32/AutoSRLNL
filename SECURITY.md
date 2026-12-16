@@ -1,32 +1,25 @@
 # Security Policy
 
-## Supported Versions
+## Reporting a vulnerability
 
-| Version | Supported |
-| :--- | :---: |
-| `1.x` (latest release) | ✅ |
-| Older / unreleased commits | ❌ |
+Please report security issues using GitHub's private vulnerability reporting feature for this repository. If private reporting is unavailable, contact the repository maintainers through GitHub and request a private disclosure channel. Do not post exploit details in a public issue or pull request before a fix or mitigation is available.
 
----
+Include the affected commit or version, relevant configuration, impact, and a minimal reproduction. Do not include live credentials or personal data in the report.
 
-## Reporting a Vulnerability
+## Security review scope
 
-If you discover a security vulnerability in **AutoSRLNL** (for example, in the installer scripts, native C++ tools, or GitHub Actions release workflow), **please do not open a public GitHub issue.**
+This project configures Windows 11 Automatic Super Resolution (Auto SR) for Intel Core Ultra Series 2 (Lunar Lake) systems using PowerShell scripts, native C++ ONNX/DXCore utilities, and GitHub Actions release workflows. Security reports should identify a concrete security impact, such as:
 
-Instead, please report it privately using one of the following methods:
-1. **GitHub Private Vulnerability Reporting (Preferred):** Go to the [**Security** tab](https://github.com/Gamerz32/AutoSRLNL/security/advisories/new) of this repository and click **"Report a vulnerability"**.
-2. Include a clear description of the issue, steps to reproduce, and any suggested fix if available.
+- Arbitrary code execution, DLL hijacking, or unsafe binary loading involving `SREXTPATH`, `%LOCALAPPDATA%\srext`, or staged runtime files.
+- Path traversal or unsafe archive extraction when unpacking `.msix`, `.msixbundle`, or optional ViVeTool archives.
+- Command, PowerShell, registry, environment variable, or `d3dconfig` argument injection via game paths, manifest files, SDB entries, or `-GamesListUrl` data.
+- Unauthorized privilege escalation or unsafe command execution during the optional elevated ViVeTool feature-enablement prompt.
+- Memory corruption or unsafe parsing in the native C++ tools (`wrap_sr_onnx`, `make_onnx_sr`, `probe_srext`, `dbg_run`, `test_dx12_autosr`) when handling crafted `.onnx` models or inputs.
+- Supply-chain, artifact tampering, or workflow permission issues in `.github/workflows/release.yml` or release asset downloads.
+- Bypassing per-game opt-in scoping in a way that writes global DirectX overrides or silently modifies unintended applications.
 
-We aim to acknowledge reports within **72 hours** and release a fix as quickly as possible.
+## Trust boundaries
 
----
-
-## Security & Safety Design
-
-AutoSRLNL is built with minimal privileges and transparency in mind:
-
-- **No binary patching:** Microsoft's `SuperResExt.dll` and OpenVINO runtime binaries are never patched or modified; all Microsoft DLLs retain their original Authenticode signatures.
-- **User-scope configuration:** Registry entries (`HKCU\Software\Microsoft\DirectX\UserGpuPreferences`), environment variables (`SREXTPATH`), and staged files (`%LOCALAPPDATA%\srext`) are all per-user and cleanly removed by `Uninstall.cmd`.
-- **Minimal elevation:** Administrator privileges are never required during normal installation unless Windows feature `60066416` is not yet enabled and the user explicitly consents to running ViVeTool.
-- **Anti-cheat protection:** Auto SR is strictly enabled per-game (never globally), and the installer automatically skips game directories containing common kernel/user-mode anti-cheat files.
-- **Reproducible releases:** Official release ZIPs are built automatically from source via [`.github/workflows/release.yml`](.github/workflows/release.yml) on GitHub-hosted runners.
+- Treat remote catalog URLs (`-GamesListUrl`), downloaded `.msix`/`.msixbundle` packages, ViVeTool archives, local game manifest files, and `.onnx` model inputs as untrusted input.
+- Normal installation operates strictly within the current user's security boundary (`HKCU` registry, user environment variables, and `%LOCALAPPDATA%\srext`). Only the optional ViVeTool step crosses into an elevated administrator boundary when explicitly confirmed by the user.
+- AutoSRLNL does not patch or redistribute Microsoft-signed Auto SR binaries; defects inside Microsoft's signed runtime, Windows `dxgi.dll`, or Intel NPU drivers should be reported to their respective vendors unless triggered by unsafe handling in this project.
