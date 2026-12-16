@@ -73,22 +73,28 @@ Write-Host "=== AutoSRLNL Runtime Updater ===" -ForegroundColor Cyan
 $sourceDir = $null
 $tempExtract = $null
 
-# If -MsixPath was not passed, auto-detect a .msixbundle / .msix in:
-#   1) <RepoRoot>\package\   2) <RepoRoot>\ (next to Install.cmd)   3) parent folder (e.g. Downloads\)
+# Priority order:
+#   1) Explicit -MsixPath
+#   2) Installed Microsoft.AutoSuperResolution in WindowsApps (e.g. installed via App Installer)
+#   3) Adjacent .msixbundle/.msix in package\, root, or parent folder as fallback
+$pkg = $null
 if ($MsixPath -eq "") {
-    $searchDirs = @(
-        (Join-Path $RepoRoot "package"),
-        $RepoRoot,
-        (Split-Path -Parent $RepoRoot)
-    ) | Where-Object { $_ -and (Test-Path $_) }
+    $pkg = Find-LatestAutoSRPackage
+    if (-not $pkg) {
+        $searchDirs = @(
+            (Join-Path $RepoRoot "package"),
+            $RepoRoot,
+            (Split-Path -Parent $RepoRoot)
+        ) | Where-Object { $_ -and (Test-Path $_) }
 
-    foreach ($dir in $searchDirs) {
-        $bundled = Get-ChildItem -Path $dir -File -ErrorAction SilentlyContinue |
-                   Where-Object { $_.Extension -in ".msixbundle", ".msix", ".appxbundle", ".appx" } |
-                   Sort-Object LastWriteTime -Descending | Select-Object -First 1
-        if ($bundled) {
-            $MsixPath = $bundled.FullName
-            break
+        foreach ($dir in $searchDirs) {
+            $bundled = Get-ChildItem -Path $dir -File -ErrorAction SilentlyContinue |
+                       Where-Object { $_.Extension -in ".msixbundle", ".msix", ".appxbundle", ".appx" } |
+                       Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            if ($bundled) {
+                $MsixPath = $bundled.FullName
+                break
+            }
         }
     }
 }
@@ -109,16 +115,13 @@ if ($MsixPath -ne "") {
         $sourceDir = $tempExtract
     }
     $pkgLabel = Split-Path -Leaf $MsixPath
-} else {
-    $pkg = Find-LatestAutoSRPackage
-    if (-not $pkg) {
-        Write-Warning "Microsoft.AutoSuperResolution (x64) was not found in package\ or WindowsApps."
-        Write-Host "Place the Microsoft Auto SR .msixbundle/.msix inside the 'package\' folder, or pass:" -ForegroundColor Yellow
-        Write-Host "  .\scripts\Install-AutoSRLNL.ps1 -MsixPath <path-to-msixbundle>" -ForegroundColor Yellow
-        exit 1
-    }
+} elseif ($pkg) {
     $sourceDir = $pkg.Path
     $pkgLabel = "$($pkg.Name) (v$($pkg.Version))"
+} else {
+    Write-Warning "Microsoft.AutoSuperResolution (x64) is not installed."
+    Write-Host "Install the Microsoft.AutoSuperResolution .msixbundle/.msix from the GitHub Release page using Windows App Installer, then re-run Install.cmd." -ForegroundColor Yellow
+    exit 1
 }
 
 Write-Host "[1/4] Source package: $pkgLabel" -ForegroundColor Green

@@ -12,9 +12,10 @@
 
 ## Quick Start (Any Lunar Lake PC)
 
-1. Extract `AutoSRLNL-v1.0.0-win64.zip` (or clone this repo and place the Microsoft Auto SR `.msixbundle` in `package\`).
-2. Double-click **`Install.cmd`** (or run `.\scripts\Install-AutoSRLNL.ps1`).
-   - Extracts the Microsoft-signed Auto SR runtime from `package\` (or local `WindowsApps`) and stages it with Lunar Lake `.onnx` models into `%LOCALAPPDATA%\srext`.
+1. From the **Releases** page, download and double-click **`Microsoft.AutoSuperResolution*.msix` / `.msixbundle`** to install it with Windows 11's built-in **App Installer**.
+2. Download and extract **`AutoSRLNL-v1.0.0-win64.zip`**.
+3. Double-click **`Install.cmd`** (or run `.\scripts\Install-AutoSRLNL.ps1`).
+   - Syncs the installed Microsoft-signed Auto SR runtime + Lunar Lake `.onnx` models into `%LOCALAPPDATA%\srext`.
    - Scans your installed games against `config\compatible-games.json` and enables only safe, non-anti-cheat titles.
 3. On Windows 11 builds where `AutoSR.LoadFromPath` is gated by Velocity, enable feature ID `60066416` with ViVeTool (Administrator) and reboot:
    ```cmd

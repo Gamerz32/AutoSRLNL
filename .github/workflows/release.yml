@@ -101,9 +101,9 @@ jobs:
             ## AutoSRLNL ${{ steps.ver.outputs.tag }} — Windows Auto SR for Intel Core Ultra Series 2 (Lunar Lake)
 
             ### Quick Install
-            1. Download **both** `AutoSRLNL-v${{ steps.ver.outputs.version }}-win64.zip` and the attached `Microsoft.AutoSuperResolution*.msix` / `.msixbundle` into the same folder (e.g., `Downloads`).
-            2. Extract `AutoSRLNL-v${{ steps.ver.outputs.version }}-win64.zip`.
-            3. Double-click **`Install.cmd`** — it automatically detects the adjacent `.msix` / `.msixbundle`, stages the runtime into `%LOCALAPPDATA%\srext`, and enables safe compatible games (skipping anti-cheat titles).
+            1. Download and double-click the attached **`Microsoft.AutoSuperResolution*.msix` / `.msixbundle`** to install it using Windows 11's built-in **App Installer**.
+            2. Download and extract **`AutoSRLNL-v${{ steps.ver.outputs.version }}-win64.zip`**.
+            3. Double-click **`Install.cmd`** — it syncs the installed Auto SR runtime into `%LOCALAPPDATA%\srext`, deploys the Lunar Lake NPU 4000 models, and enables safe compatible games (skipping anti-cheat titles).
             4. *(If gated on your Windows 11 build)* Enable Velocity feature `60066416` with ViVeTool as Administrator and reboot:
                ```cmd
                vivetool /enable /id:60066416
