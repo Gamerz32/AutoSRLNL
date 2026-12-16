@@ -12,6 +12,8 @@
 param(
     [string]$InstallDir = "",
     [string]$MsixPath = "",
+    [ValidateSet("QuickSRNetSmall", "XLSR", "Sharpen3x3")]
+    [string]$ModelPreset = "QuickSRNetSmall",
     [string]$GamesListUrl = "https://raw.githubusercontent.com/Gamerz32/AutoSRLNL/main/config/compatible-games.json",
     [string[]]$AddGame = @(),
     [string[]]$RemoveGame = @(),
@@ -214,6 +216,7 @@ Write-Host "[Config] Set User SREXTPATH = $normDir" -ForegroundColor Green
 # 3. Sync Microsoft Auto SR runtime DLLs & Lunar Lake models (auto-installs 9PDJP3D6HQK2 via winget if missing)
 $updateArgs = @{
     InstallDir      = $InstallDir
+    ModelPreset     = $ModelPreset
     SharpenStrength = $SharpenStrength
 }
 if ($MsixPath -ne "") { $updateArgs.MsixPath = $MsixPath }

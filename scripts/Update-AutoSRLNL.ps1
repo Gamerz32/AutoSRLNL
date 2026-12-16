@@ -12,6 +12,8 @@
 param(
     [string]$InstallDir = "",
     [string]$MsixPath = "",
+    [ValidateSet("QuickSRNetSmall", "XLSR", "Sharpen3x3")]
+    [string]$ModelPreset = "QuickSRNetSmall",
     [switch]$PrecompileNPU,
     [switch]$SkipStoreInstall,
     [float]$SharpenStrength = 0.35
@@ -130,6 +132,7 @@ if (Test-Path $manifest) {
     SyncedFrom      = $pkgLabel
     SyncedAtUtc     = (Get-Date).ToUniversalTime().ToString("o")
     InstallDir      = $InstallDir
+    ModelPreset     = $ModelPreset
     SharpenStrength = $SharpenStrength
 } | ConvertTo-Json | Set-Content -Path (Join-Path $InstallDir "autosrlnl_state.json") -Encoding UTF8
 
@@ -140,29 +143,71 @@ if ((Test-Path $officialLnl) -and ((Get-ChildItem $officialLnl -Filter "*.epctx"
     New-Item -ItemType Directory -Force -Path (Join-Path $InstallDir "lnl") | Out-Null
     Copy-Item -Path (Join-Path $officialLnl "*") -Destination (Join-Path $InstallDir "lnl") -Force
 } else {
-    Write-Host "[3/4] Deploying Lunar Lake (NPU 4000) ONNX models to $InstallDir\ptl ..."
+    Write-Host "[3/4] Deploying Lunar Lake (NPU 4000) ONNX models (Preset: $ModelPreset) to $InstallDir\ptl ..."
     $ptlDir = Join-Path $InstallDir "ptl"
     $makeOnnx = @(
         (Join-Path $RepoRoot "bin\make_onnx_sr.exe"),
         (Join-Path $RepoRoot "build\make_onnx_sr.exe")
     ) | Where-Object { Test-Path $_ } | Select-Object -First 1
 
+    $wrapOnnx = @(
+        (Join-Path $RepoRoot "bin\wrap_sr_onnx.exe"),
+        (Join-Path $RepoRoot "build\wrap_sr_onnx.exe")
+    ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+
+    $trainedSrcOnnx = $null
+    if ($ModelPreset -ne "Sharpen3x3" -and $wrapOnnx) {
+        $modelUrls = @{
+            "QuickSRNetSmall" = @{
+                Url  = "https://qaihub-public-assets.s3.us-west-2.amazonaws.com/qai-hub-models/models/quicksrnetsmall/releases/v0.69.0/quicksrnetsmall-onnx-w8a8.zip"
+                File = "quicksrnetsmall.onnx"
+            }
+            "XLSR" = @{
+                Url  = "https://qaihub-public-assets.s3.us-west-2.amazonaws.com/qai-hub-models/models/xlsr/releases/v0.69.0/xlsr-onnx-w8a8.zip"
+                File = "xlsr.onnx"
+            }
+        }
+        $info = $modelUrls[$ModelPreset]
+        $cacheDir = Join-Path $InstallDir ".model_cache\$ModelPreset"
+        $zipFile  = Join-Path $cacheDir "$ModelPreset-w8a8.zip"
+        try {
+            New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null
+            if (-not (Test-Path $zipFile)) {
+                Write-Host "      Downloading trained $ModelPreset (w8a8 INT8) from Qualcomm AI Hub..." -ForegroundColor Cyan
+                & curl.exe -sL -o $zipFile $info.Url
+            }
+            $extractDir = Join-Path $cacheDir "extracted"
+            if (-not (Test-Path $extractDir)) {
+                Add-Type -AssemblyName System.IO.Compression.FileSystem
+                [System.IO.Compression.ZipFile]::ExtractToDirectory($zipFile, $extractDir)
+            }
+            $foundOnnx = Get-ChildItem -Path $extractDir -Recurse -Filter $info.File | Select-Object -First 1
+            if ($foundOnnx) { $trainedSrcOnnx = $foundOnnx.FullName }
+        } catch {
+            Write-Warning "Failed to download $ModelPreset ($($_.Exception.Message)); falling back to Sharpen3x3."
+        }
+    }
+
     $prebuiltModels = Join-Path $RepoRoot "models"
     if ($makeOnnx) {
         $perfStrength = [math]::Round([math]::Max(0.10, $SharpenStrength - 0.10), 2)
-        $specs = @(
-            @("640_899_1920_1080.onnx",    1920, 1080, $SharpenStrength),
-            @("640_899_1920_1080_p.onnx",  1920, 1080, $perfStrength),
-            @("640_899_1920_1200.onnx",    1920, 1200, $SharpenStrength),
-            @("640_899_1920_1200_p.onnx",  1920, 1200, $perfStrength),
-            @("640_899_2560_1600.onnx",    2560, 1600, $SharpenStrength),
-            @("640_899_2560_1600_p.onnx",  2560, 1600, $perfStrength),
-            @("900_1279_2560_1600.onnx",   2560, 1600, $SharpenStrength),
-            @("900_1279_2560_1600_p.onnx", 2560, 1600, $perfStrength)
+        $targets = @(
+            @("640_899_1920_1080",   1920, 1080),
+            @("640_899_1920_1200",   1920, 1200),
+            @("640_899_2560_1600",   2560, 1600),
+            @("900_1279_2560_1600",  2560, 1600)
         )
-        foreach ($s in $specs) {
-            $outFile = Join-Path $ptlDir $s[0]
-            & $makeOnnx $outFile $s[1] $s[2] $s[3]
+        foreach ($t in $targets) {
+            $qualOut = Join-Path $ptlDir "$($t[0]).onnx"
+            $perfOut = Join-Path $ptlDir "$($t[0])_p.onnx"
+            # Quality variant: trained neural SR (if selected & available), else Sharpen3x3
+            if ($trainedSrcOnnx -and $wrapOnnx) {
+                & $wrapOnnx $trainedSrcOnnx $qualOut $t[1] $t[2] 4
+            } else {
+                & $makeOnnx $qualOut $t[1] $t[2] $SharpenStrength
+            }
+            # Performance variant (_p): always fast 100+ FPS Sharpen3x3 for high-framerate mode
+            & $makeOnnx $perfOut $t[1] $t[2] $perfStrength
         }
     } elseif (Test-Path $prebuiltModels) {
         Copy-Item -Path (Join-Path $prebuiltModels "*.onnx") -Destination $ptlDir -Force

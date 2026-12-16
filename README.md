@@ -24,6 +24,12 @@
 
 ### Useful Options
 ```powershell
+# Choose SR model preset (QuickSRNetSmall [default], XLSR, or Sharpen3x3)
+# Quality mode uses the selected trained SR model; Performance mode (_p) uses 105 FPS Sharpen3x3
+.\scripts\Install-AutoSRLNL.ps1 -ModelPreset QuickSRNetSmall
+.\scripts\Install-AutoSRLNL.ps1 -ModelPreset XLSR
+.\scripts\Install-AutoSRLNL.ps1 -ModelPreset Sharpen3x3
+
 # Fetch the latest compatible-games.json from GitHub (default) or a custom URL
 .\scripts\Install-AutoSRLNL.ps1 -GamesListUrl "https://raw.githubusercontent.com/Gamerz32/AutoSRLNL/main/config/compatible-games.json"
 
