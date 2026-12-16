@@ -41,18 +41,34 @@ if ($normDir.Length -gt 63) {
 }
 
 function Test-GameHasAntiCheat([string]$ExePath) {
-    $exeDir = Split-Path -Parent $ExePath
-    $parentDir = Split-Path -Parent $exeDir
-    $scanDirs = @($exeDir)
-    # Check one level up for games whose exe is in bin/ or Win64/
-    if ($parentDir -and ($exeDir -match '(?i)\\(bin|win64|x64|retail|binaries)$')) {
-        $scanDirs += $parentDir
+    $leaf = Split-Path -Leaf $ExePath
+    if ($leaf -match '(?i)(_be\.exe$|_eac\.exe$|start_protected_game\.exe|easyanticheat|battleye)') {
+        return $leaf
     }
+
+    $exeDir = Split-Path -Parent $ExePath
+    $scanDirs = [System.Collections.Generic.List[string]]::new()
+    if ($exeDir) { [void]$scanDirs.Add($exeDir) }
+
+    # Walk up to 3 levels to reach the true game root (handles Unreal Engine <Game>\Binaries\Win64\*.exe)
+    # while stopping before shared library folders like steamapps\common or Epic Games.
+    $stopNames = @("common", "steamapps", "epic games", "games", "program files", "program files (x86)", "xboxgames")
+    $cur = $exeDir
+    for ($i = 0; $i -lt 3; $i++) {
+        $parent = Split-Path -Parent $cur
+        if (-not $parent -or $parent -eq $cur) { break }
+        $parentLeaf = (Split-Path -Leaf $parent).ToLowerInvariant()
+        if ($stopNames -contains $parentLeaf) { break }
+        [void]$scanDirs.Add($parent)
+        $cur = $parent
+    }
+
     $acPatterns = @(
-        "*EasyAntiCheat*", "*BattlEye*", "*BEService*", "*BEClient*",
+        "*EasyAntiCheat*", "start_protected_game.exe", "*BattlEye*", "*BEService*", "*BEClient*",
         "*EAAntiCheat*", "*vgc.exe", "*vgk.sys", "*randgrid*",
-        "*ACE-Guard*", "*mhyprot*", "*HoYoKProtect*", "*GameGuard*",
-        "*XIGNCODE*", "*FairFight*", "*AntiCheatExpert*"
+        "*ACE-Guard*", "*AntiCheatExpert*", "*SGuard*", "*TenProtect*",
+        "*mhyprot*", "*HoYoKProtect*", "*GameGuard*", "*nProtect*",
+        "*XIGNCODE*", "*FairFight*", "*EQU8*", "*DenuvoAntiCheat*", "*Wellbia*"
     )
     foreach ($dir in ($scanDirs | Select-Object -Unique)) {
         if (-not (Test-Path $dir)) { continue }
