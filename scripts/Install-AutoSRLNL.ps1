@@ -20,6 +20,7 @@ param(
     [switch]$NoAutoDetectGames,
     [switch]$PrecompileNPU,
     [switch]$VerboseLog,
+    [switch]$SkipViVeTool,
     [switch]$Force,
     [float]$SharpenStrength = 0.35
 )
@@ -284,10 +285,125 @@ if ($AddGame.Count -gt 0) {
     }
 }
 
+function Get-VelocityFeatureState([uint32]$FeatureId, [uint32]$ConfigType = 0) {
+    if (-not ("AutoSRLNLFeatureCheck" -as [type])) {
+        $cs = @"
+using System;
+using System.Runtime.InteropServices;
+[StructLayout(LayoutKind.Sequential)]
+public struct RTL_FEATURE_CONFIGURATION {
+    public uint FeatureId;
+    public uint Flags;
+    public uint VariantPayload;
+}
+public static class AutoSRLNLFeatureCheck {
+    [DllImport("ntdll.dll")]
+    public static extern int RtlQueryFeatureConfiguration(
+        uint featureId,
+        uint configType,
+        out ulong changeStamp,
+        out RTL_FEATURE_CONFIGURATION config);
+    public static int QueryState(uint featureId, uint configType) {
+        ulong stamp;
+        RTL_FEATURE_CONFIGURATION cfg;
+        int status = RtlQueryFeatureConfiguration(featureId, configType, out stamp, out cfg);
+        if (status != 0) return -1;
+        return (int)((cfg.Flags >> 4) & 0x3);
+    }
+}
+"@
+        Add-Type -TypeDefinition $cs -ErrorAction SilentlyContinue
+    }
+    try {
+        return [AutoSRLNLFeatureCheck]::QueryState($FeatureId, $ConfigType)
+    } catch {
+        return -1
+    }
+}
+
+function Ensure-AutoSRLoadFromPathFeature([string]$ToolsRoot) {
+    $fid = [uint32]60066416
+    $runtimeState = Get-VelocityFeatureState $fid 0
+    $bootState    = Get-VelocityFeatureState $fid 1
+
+    if ($runtimeState -eq 2) {
+        Write-Host "[Feature] Windows Feature 60066416 (AutoSR.LoadFromPath) is already enabled!" -ForegroundColor Green
+        return
+    }
+    if ($bootState -eq 2) {
+        Write-Host "[Feature] Windows Feature 60066416 is already staged for next boot — reboot to activate." -ForegroundColor Yellow
+        return
+    }
+
+    Write-Host ""
+    Write-Host "[Feature] Windows Feature 60066416 (AutoSR.LoadFromPath) is not enabled on this PC." -ForegroundColor Yellow
+    if ($SkipViVeTool) {
+        Write-Host "          To enable later, run as Administrator and reboot: vivetool /enable /id:60066416" -ForegroundColor Yellow
+        return
+    }
+
+    $reply = Read-Host "Would you like to download ViVeTool (from github.com/thebookisclosed/ViVe) and enable feature 60066416 now? (Requires Admin UAC + reboot) [Y/n]"
+    if ($reply -ne "" -and $reply -notmatch '^(?i)y(es)?$') {
+        Write-Host "Skipped. You can enable it anytime as Admin with: vivetool /enable /id:60066416" -ForegroundColor Yellow
+        return
+    }
+
+    # Check if vivetool.exe is already installed on PATH or in $ToolsRoot\vivetool
+    $viveExe = $null
+    $cmd = Get-Command vivetool.exe -ErrorAction SilentlyContinue
+    if ($cmd) {
+        $viveExe = $cmd.Source
+    } else {
+        $localVive = Join-Path $ToolsRoot "vivetool\ViVeTool.exe"
+        if (Test-Path $localVive) { $viveExe = $localVive }
+    }
+
+    if (-not $viveExe) {
+        Write-Host "[ViVeTool] Fetching latest ViVeTool release from GitHub..." -ForegroundColor Cyan
+        try {
+            $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/thebookisclosed/ViVe/releases/latest" -TimeoutSec 20
+            $asset = $rel.assets | Where-Object { $_.name -match 'IntelAmd\.zip$' } | Select-Object -First 1
+            if (-not $asset) {
+                $asset = $rel.assets | Where-Object { $_.name -match '\.zip$' -and $_.name -notmatch 'ARM64' } | Select-Object -First 1
+            }
+            if (-not $asset) { throw "No x64 ViVeTool ZIP asset found in latest release." }
+
+            $viveDir = Join-Path $ToolsRoot "vivetool"
+            New-Item -ItemType Directory -Force -Path $viveDir | Out-Null
+            $zipPath = Join-Path $viveDir $asset.name
+            & curl.exe -fsSL -o $zipPath $asset.browser_download_url
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            [System.IO.Compression.ZipFile]::ExtractToDirectory($zipPath, $viveDir)
+            Remove-Item $zipPath -Force -ErrorAction SilentlyContinue
+            $found = Get-ChildItem -Path $viveDir -Recurse -Filter "ViVeTool.exe" | Select-Object -First 1
+            if (-not $found) { throw "ViVeTool.exe not found after extraction." }
+            $viveExe = $found.FullName
+            Write-Host "[ViVeTool] Installed to $viveExe" -ForegroundColor Green
+        } catch {
+            Write-Warning "Failed to download ViVeTool: $($_.Exception.Message)"
+            Write-Host "You can download ViVeTool manually from https://github.com/thebookisclosed/ViVe/releases and run:" -ForegroundColor Yellow
+            Write-Host "  vivetool /enable /id:60066416" -ForegroundColor Yellow
+            return
+        }
+    }
+
+    Write-Host "[ViVeTool] Requesting Administrator elevation to enable feature 60066416..." -ForegroundColor Cyan
+    try {
+        $proc = Start-Process -FilePath $viveExe -ArgumentList "/enable /id:60066416" -Verb RunAs -Wait -PassThru
+        if ($proc.ExitCode -eq 0) {
+            Write-Host "[Feature] Feature 60066416 enabled! Please reboot your PC for it to take effect." -ForegroundColor Green
+        } else {
+            Write-Warning "ViVeTool exited with code $($proc.ExitCode)."
+        }
+    } catch {
+        Write-Warning "Elevation cancelled or failed ($($_.Exception.Message)). Run manually as Admin: vivetool /enable /id:60066416"
+    }
+}
+
+Write-Host ""
+Ensure-AutoSRLoadFromPathFeature (Join-Path $InstallDir "tools")
+
 Write-Host ""
 Write-Host "=== Installation Complete ===" -ForegroundColor Green
-Write-Host "Note: On Windows 11 builds where AutoSR.LoadFromPath is gated by Velocity," -ForegroundColor Yellow
-Write-Host "      enable feature ID 60066416 with ViVeTool (as Admin) and reboot:" -ForegroundColor Yellow
-Write-Host "        vivetool /enable /id:60066416" -ForegroundColor Yellow
-Write-Host "To update after a Microsoft Store Auto SR update, double-click Update.cmd or run:" -ForegroundColor Cyan
+Write-Host "To update after a Microsoft Auto SR update, double-click Update.cmd or run:" -ForegroundColor Cyan
 Write-Host "        .\scripts\Update-AutoSRLNL.ps1" -ForegroundColor Cyan
