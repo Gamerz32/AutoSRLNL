@@ -36,6 +36,46 @@ function Resolve-SafeInstallDir([string]$Requested) {
     return "C:\srext"
 }
 
+function Expand-ArchiveSafe([string]$ZipPath, [string]$DestDir) {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    New-Item -ItemType Directory -Force -Path $DestDir | Out-Null
+    $destFull = [System.IO.Path]::GetFullPath($DestDir)
+    if (-not $destFull.EndsWith([System.IO.Path]::DirectorySeparatorChar)) {
+        $destFull += [System.IO.Path]::DirectorySeparatorChar
+    }
+    $zip = [System.IO.Compression.ZipFile]::OpenRead($ZipPath)
+    try {
+        foreach ($entry in $zip.Entries) {
+            if ([string]::IsNullOrEmpty($entry.Name)) { continue }
+            $targetPath = [System.IO.Path]::GetFullPath((Join-Path $destFull $entry.FullName))
+            if (-not $targetPath.StartsWith($destFull, [System.StringComparison]::OrdinalIgnoreCase)) {
+                throw "Blocked unsafe archive entry (path traversal): $($entry.FullName)"
+            }
+            $parent = Split-Path -Parent $targetPath
+            if (-not (Test-Path $parent)) { New-Item -ItemType Directory -Force -Path $parent | Out-Null }
+            [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $targetPath, $true)
+        }
+    } finally {
+        $zip.Dispose()
+    }
+}
+
+function Assert-TrustedRuntimeDll([string]$FilePath) {
+    $name = Split-Path -Leaf $FilePath
+    $sig = Get-AuthenticodeSignature -FilePath $FilePath
+    if ($sig.Status -ne "Valid" -or -not $sig.SignerCertificate) {
+        throw "Blocked untrusted or unsigned runtime DLL '$name' (Status=$($sig.Status))."
+    }
+    $subj = $sig.SignerCertificate.Subject
+    if ($name -ieq "SuperResExt.dll") {
+        if ($subj -notmatch 'CN=Microsoft Corporation(,|$)') {
+            throw "Blocked SuperResExt.dll with unexpected signer '$subj'."
+        }
+    } elseif ($subj -notmatch 'CN=(Microsoft Corporation|Intel Corporation)(,|$)') {
+        throw "Blocked runtime DLL '$name' with unexpected signer '$subj'."
+    }
+}
+
 $InstallDir = Resolve-SafeInstallDir $InstallDir
 
 function Find-LatestAutoSRPackage {
@@ -104,12 +144,11 @@ if ($MsixPath -ne "") {
     $tempExtract = Join-Path $env:TEMP ("AutoSRLNL_msix_" + [guid]::NewGuid().ToString("N"))
     New-Item -ItemType Directory -Force -Path $tempExtract | Out-Null
     Write-Host "[1/4] Extracting $MsixPath ..."
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
-    [System.IO.Compression.ZipFile]::ExtractToDirectory($MsixPath, $tempExtract)
+    Expand-ArchiveSafe $MsixPath $tempExtract
     $innerMsix = Get-ChildItem $tempExtract -Recurse -Filter "*x64*.msix" | Select-Object -First 1
     if ($innerMsix) {
         $innerDir = Join-Path $tempExtract "inner_x64"
-        [System.IO.Compression.ZipFile]::ExtractToDirectory($innerMsix.FullName, $innerDir)
+        Expand-ArchiveSafe $innerMsix.FullName $innerDir
         $sourceDir = $innerDir
     } else {
         $sourceDir = $tempExtract
@@ -120,20 +159,21 @@ if ($MsixPath -ne "") {
     $pkgLabel = "$($pkg.Name) (v$($pkg.Version))"
 } else {
     Write-Warning "Microsoft.AutoSuperResolution (x64) is not installed."
-    Write-Host "Install the Microsoft.AutoSuperResolution .msixbundle/.msix from the GitHub Release page using Windows App Installer, then re-run Install.cmd." -ForegroundColor Yellow
+    Write-Host "Install Automatic Super Resolution from the Microsoft Store (https://apps.microsoft.com/detail/9pdjp3d6hqk2), then re-run Install.cmd." -ForegroundColor Yellow
     exit 1
 }
 
 Write-Host "[1/4] Source package: $pkgLabel" -ForegroundColor Green
 Write-Host "      Path: $sourceDir"
 
-# 2. Stage runtime DLLs
-Write-Host "[2/4] Syncing Microsoft-signed Auto SR & OpenVINO runtime DLLs to $InstallDir ..."
+# 2. Stage runtime DLLs (verify Authenticode signatures before copying)
+Write-Host "[2/4] Verifying & syncing signed Auto SR & OpenVINO runtime DLLs to $InstallDir ..."
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $InstallDir "ptl") | Out-Null
 
 $dlls = Get-ChildItem -Path $sourceDir -Filter "*.dll"
 foreach ($d in $dlls) {
+    Assert-TrustedRuntimeDll $d.FullName
     Copy-Item -Path $d.FullName -Destination (Join-Path $InstallDir $d.Name) -Force
 }
 $manifest = Join-Path $sourceDir "openvino_runtime.manifest"
@@ -191,8 +231,7 @@ if ((Test-Path $officialLnl) -and ((Get-ChildItem $officialLnl -Filter "*.epctx"
             }
             $extractDir = Join-Path $cacheDir "extracted"
             if (-not (Test-Path $extractDir)) {
-                Add-Type -AssemblyName System.IO.Compression.FileSystem
-                [System.IO.Compression.ZipFile]::ExtractToDirectory($zipFile, $extractDir)
+                Expand-ArchiveSafe $zipFile $extractDir
             }
             $foundOnnx = Get-ChildItem -Path $extractDir -Recurse -Filter $info.File | Select-Object -First 1
             if ($foundOnnx) { $trainedSrcOnnx = $foundOnnx.FullName }

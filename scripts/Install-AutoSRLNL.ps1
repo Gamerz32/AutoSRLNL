@@ -66,12 +66,51 @@ function Test-GameHasAntiCheat([string]$ExePath) {
     return $null
 }
 
+function Test-SafeExePath([string]$PathValue) {
+    if ([string]::IsNullOrWhiteSpace($PathValue)) { return $false }
+    if ($PathValue -match '[\x00-\x1F;]') { return $false }
+    if ($PathValue -notmatch '\.exe$') { return $false }
+    return $true
+}
+
+function Expand-ArchiveSafe([string]$ZipPath, [string]$DestDir) {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    New-Item -ItemType Directory -Force -Path $DestDir | Out-Null
+    $destFull = [System.IO.Path]::GetFullPath($DestDir)
+    if (-not $destFull.EndsWith([System.IO.Path]::DirectorySeparatorChar)) {
+        $destFull += [System.IO.Path]::DirectorySeparatorChar
+    }
+    $zip = [System.IO.Compression.ZipFile]::OpenRead($ZipPath)
+    try {
+        foreach ($entry in $zip.Entries) {
+            if ([string]::IsNullOrEmpty($entry.Name)) { continue }
+            $targetPath = [System.IO.Path]::GetFullPath((Join-Path $destFull $entry.FullName))
+            if (-not $targetPath.StartsWith($destFull, [System.StringComparison]::OrdinalIgnoreCase)) {
+                throw "Blocked unsafe archive entry (path traversal): $($entry.FullName)"
+            }
+            $parent = Split-Path -Parent $targetPath
+            if (-not (Test-Path $parent)) { New-Item -ItemType Directory -Force -Path $parent | Out-Null }
+            [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $targetPath, $true)
+        }
+    } finally {
+        $zip.Dispose()
+    }
+}
+
 function Enable-GameAutoSR([string]$ExePath, [string]$Label, [bool]$AllowForce) {
-    if (-not (Test-Path $ExePath)) {
+    if (-not (Test-SafeExePath $ExePath)) {
+        Write-Warning "Rejected invalid executable path (must be a .exe path without ';' or control characters): $ExePath"
+        return $false
+    }
+    if (-not (Test-Path $ExePath -PathType Leaf)) {
         Write-Warning "Game executable not found: $ExePath"
         return $false
     }
     $fullExe = (Resolve-Path $ExePath).Path
+    if (-not (Test-SafeExePath $fullExe)) {
+        Write-Warning "Rejected resolved executable path: $fullExe"
+        return $false
+    }
 
     $acHit = Test-GameHasAntiCheat $fullExe
     if ($acHit -and -not $AllowForce) {
@@ -111,7 +150,11 @@ function Enable-GameAutoSR([string]$ExePath, [string]$Label, [bool]$AllowForce) 
 }
 
 function Disable-GameAutoSR([string]$ExePath) {
-    $fullExe = if (Test-Path $ExePath) { (Resolve-Path $ExePath).Path } else { $ExePath }
+    if (-not (Test-SafeExePath $ExePath)) {
+        Write-Warning "Rejected invalid executable path: $ExePath"
+        return
+    }
+    $fullExe = if (Test-Path $ExePath -PathType Leaf) { (Resolve-Path $ExePath).Path } else { $ExePath }
     if (Test-Path $gpuPrefKey) {
         $existing = (Get-ItemProperty -Path $gpuPrefKey -Name $fullExe -ErrorAction SilentlyContinue).$fullExe
         if ($existing) {
@@ -215,6 +258,9 @@ public static class AutoSRLNLSdbReader {
 
 function Get-CompatibleGamesCatalog([string]$Url) {
     if ($Url -ne "") {
+        if ($Url -notmatch '^https://') {
+            throw "GamesListUrl must use https:// (got: $Url)"
+        }
         try {
             Write-Host "[Games] Fetching extra compatible games list from $Url ..." -ForegroundColor Cyan
             return (Invoke-RestMethod -Uri $Url -TimeoutSec 10)
@@ -463,13 +509,17 @@ function Ensure-AutoSRLoadFromPathFeature([string]$ToolsRoot) {
                 $asset = $rel.assets | Where-Object { $_.name -match '\.zip$' -and $_.name -notmatch 'ARM64' } | Select-Object -First 1
             }
             if (-not $asset) { throw "No x64 ViVeTool ZIP asset found in latest release." }
+            $dlUrl = [string]$asset.browser_download_url
+            if ($dlUrl -notmatch '^https://github\.com/thebookisclosed/ViVe/releases/download/') {
+                throw "Blocked unexpected ViVeTool download URL: $dlUrl"
+            }
 
             $viveDir = Join-Path $ToolsRoot "vivetool"
             New-Item -ItemType Directory -Force -Path $viveDir | Out-Null
-            $zipPath = Join-Path $viveDir $asset.name
-            & curl.exe -fsSL -o $zipPath $asset.browser_download_url
-            Add-Type -AssemblyName System.IO.Compression.FileSystem
-            [System.IO.Compression.ZipFile]::ExtractToDirectory($zipPath, $viveDir)
+            $safeZipName = Split-Path -Leaf $asset.name
+            $zipPath = Join-Path $viveDir $safeZipName
+            & curl.exe -fsSL -o $zipPath $dlUrl
+            Expand-ArchiveSafe $zipPath $viveDir
             Remove-Item $zipPath -Force -ErrorAction SilentlyContinue
             $found = Get-ChildItem -Path $viveDir -Recurse -Filter "ViVeTool.exe" | Select-Object -First 1
             if (-not $found) { throw "ViVeTool.exe not found after extraction." }
