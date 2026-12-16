@@ -38,9 +38,9 @@ Normally, Microsoft only unlocks Auto SR on Snapdragon X, AMD Ryzen AI, and Inte
 
 ## 🚀 Features
 
-- **🖱️ Easy 1-Click Setup & Built-In GUI:** Double-click **`AutoSRLNL-UI.cmd`** for a simple visual app to pick modes, manage games, and check status—or double-click **`Install.cmd`** for instant setup.
-- **🖥️ Broad Laptop & Monitor Support:** Preconfigured for **1080p**, **1200p**, **1440p**, **1600p**, and **2.8K OLED (`2880×1800`)** Lunar Lake displays.
-- **🎮 Automatic Game Detection:** Automatically reads Microsoft's official Windows 11 Auto SR game list (which stays up to date via Windows Update) and finds your installed Steam, Epic, Ubisoft, and GOG games.
+- **🖱️ Guided GUI Setup & Manager:** Double-click **`Setup.cmd`** for a step-by-step installation wizard, **`AutoSRLNL-UI.cmd`** to manage games/modes & verify your NPU, or **`Install.cmd`** for instant 1-click setup.
+- **🖥️ Auto-Adapts to Your Display:** Preconfigured for **1080p**, **1200p**, **1440p**, **1600p**, and **2.8K OLED (`2880×1800`)**, plus automatically generates models for your connected monitor resolution (ultrawide, 4K, 3:2, etc.).
+- **🎮 Automatic Game Detection:** Automatically reads Microsoft's official Windows 11 Auto SR game list (which stays up to date via Windows Update) and finds your installed Steam, Epic Games, **Xbox Game Pass**, Ubisoft, and GOG games—with interactive checkboxes in the GUI.
 - **🛡️ Anti-Cheat Safe by Default:** Only enables Auto SR on specific compatible games—never globally—and automatically skips games with Easy Anti-Cheat, BattlEye, Vanguard, EA Anti-Cheat, and other anti-cheat systems.
 - **⚡ 3 Modes to Match Your Game:** Choose between **Balanced** (default), **Quality**, and **Performance**—or switch on the fly inside Xbox Game Bar (`Win + G`).
 - **🔒 100% Official Microsoft Runtime:** Never patches or modifies Microsoft DLLs. Everything runs using Microsoft's own signed Auto SR files.
@@ -66,9 +66,9 @@ Normally, Microsoft only unlocks Auto SR on Snapdragon X, AMD Ryzen AI, and Inte
    Open the [**Microsoft Store — Automatic Super Resolution**](https://apps.microsoft.com/detail/9pdjp3d6hqk2) page and install it.
 
 2. **Run AutoSRLNL:**
-   Go to the [**Releases**](https://github.com/Gamerz32/AutoSRLNL/releases/latest) page, download and extract **`AutoSRLNL-v*-win64.zip`**, then double-click **`AutoSRLNL-UI.cmd`** (visual app) or **`Install.cmd`** (1-click CLI).
-   - It automatically selects **Balanced** mode for you (no extra choices needed).
-   - It scans your game libraries and enables Auto SR only for safe, compatible games.
+   Go to the [**Releases**](https://github.com/Gamerz32/AutoSRLNL/releases/latest) page, download and extract **`AutoSRLNL-v*-win64.zip`**, then double-click **`Setup.cmd`** (guided setup wizard), **`AutoSRLNL-UI.cmd`** (manager dashboard), or **`Install.cmd`** (1-click CLI).
+   - Pick **Balanced** (default), **Quality**, or **Performance** mode.
+   - Review and check/uncheck your detected games—anti-cheat titles are automatically protected.
 
 3. **One-Time Windows Feature Check:**
    The installer automatically checks if Windows already allows Auto SR to load Lunar Lake models.

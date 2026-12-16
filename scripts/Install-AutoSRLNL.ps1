@@ -21,6 +21,8 @@ param(
     [switch]$PrecompileNPU,
     [switch]$VerboseLog,
     [switch]$SkipViVeTool,
+    [switch]$EnableWindowsSettingsToggle,
+    [switch]$DisableWindowsSettingsToggle,
     [switch]$Force,
     [float]$SharpenStrength = 0.35
 )
@@ -305,8 +307,8 @@ function Find-InstalledGameRoots {
             $content = Get-Content $vdf -Raw -ErrorAction SilentlyContinue
             [regex]::Matches($content, '"path"\s+"([^"]+)"') | ForEach-Object {
                 $lib = ($_.Groups[1].Value -replace '\\\\', '\')
-                $common = Join-Path $lib "steamapps\common"
-                if (Test-Path $common) { $roots += $common }
+                $common = [System.IO.Path]::Combine($lib, "steamapps\common")
+                if ($common -and (Test-Path $common -ErrorAction SilentlyContinue)) { $roots += $common }
             }
         }
         $defCommon = Join-Path $sp "steamapps\common"
@@ -324,7 +326,15 @@ function Find-InstalledGameRoots {
         }
     }
 
-    # 3. Ubisoft & GOG common locations
+    # 3. Xbox Game Pass / XboxGames folders across all fixed drives
+    try {
+        [System.IO.DriveInfo]::GetDrives() | Where-Object { $_.DriveType -eq 'Fixed' -and $_.IsReady } | ForEach-Object {
+            $xboxDir = Join-Path $_.RootDirectory.FullName "XboxGames"
+            if (Test-Path $xboxDir) { $roots += $xboxDir }
+        }
+    } catch {}
+
+    # 4. Ubisoft & GOG common locations
     foreach ($p in @(
         "${env:ProgramFiles(x86)}\Ubisoft\Ubisoft Game Launcher\games",
         "$env:ProgramFiles\Ubisoft\Ubisoft Game Launcher\games",
@@ -353,7 +363,52 @@ if (-not (Test-Path $gpuPrefKey)) {
 }
 New-ItemProperty -Path $gpuPrefKey -Name "SRExtConfig" -PropertyType DWord -Value $srExtCfg -Force | Out-Null
 Write-Host ("[Config] Set SRExtConfig = 0x{0:X8} (bTreatUnknownAsLnlptl + ONNX)" -f $srExtCfg) -ForegroundColor Green
-Write-Host "[Config] Strict per-game mode: global DXGIEffects is NOT modified (non-listed games stay untouched)." -ForegroundColor Green
+
+$sysSettingsExe = Join-Path $env:SystemRoot "ImmersiveControlPanel\SystemSettings.exe"
+if ($EnableWindowsSettingsToggle) {
+    Write-Warning "[Experimental / Not Recommended] Enabling Windows Settings Auto SR toggle (SystemSettings.exe override + global DXGIEffects=1028). This may affect multiplayer/anti-cheat games!"
+    $beh = "PresentFx.DeviceConfigOverride=0x04040404;AutoSR.LoadFromPath=1;AutoSR.AllowFallback=1;"
+    if ($VerboseLog) { $beh += "AutoSR.DebugLog=1;" }
+    if ((Test-Path $d3dconfig) -and (Test-Path $sysSettingsExe)) {
+        & $d3dconfig apps --add $sysSettingsExe | Out-Null
+        foreach ($base in @("HKCU:\Software\Microsoft\Direct3D", "HKCU:\Software\Microsoft\Direct3D\Direct3D12")) {
+            if (Test-Path $base) {
+                Get-ChildItem $base -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -like "Application*" } | ForEach-Object {
+                    $nameVal = (Get-ItemProperty $_.PSPath -Name "Name" -ErrorAction SilentlyContinue).Name
+                    if ($nameVal -and ($nameVal.ToLowerInvariant() -eq $sysSettingsExe.ToLowerInvariant())) {
+                        New-ItemProperty -Path $_.PSPath -Name "D3DBehaviors" -PropertyType String -Value $beh -Force | Out-Null
+                    }
+                }
+            }
+        }
+    }
+    $curGlobal = (Get-ItemProperty -Path $gpuPrefKey -Name "DirectXUserGlobalSettings" -ErrorAction SilentlyContinue).DirectXUserGlobalSettings
+    if (-not $curGlobal) {
+        $newGlobal = "DXGIEffects=1028;"
+    } elseif ($curGlobal -match "DXGIEffects=\d+") {
+        $newGlobal = $curGlobal -replace "DXGIEffects=\d+", "DXGIEffects=1028"
+    } else {
+        $newGlobal = $curGlobal.TrimEnd(';') + ";DXGIEffects=1028;"
+    }
+    New-ItemProperty -Path $gpuPrefKey -Name "DirectXUserGlobalSettings" -PropertyType String -Value $newGlobal -Force | Out-Null
+    Write-Host "[Config] Windows Settings Auto SR toggle enabled (reopen Settings > Display > Graphics)." -ForegroundColor Yellow
+} elseif ($DisableWindowsSettingsToggle) {
+    if (Test-Path $d3dconfig) {
+        & $d3dconfig apps --remove $sysSettingsExe 2>$null | Out-Null
+    }
+    $curGlobal = (Get-ItemProperty -Path $gpuPrefKey -Name "DirectXUserGlobalSettings" -ErrorAction SilentlyContinue).DirectXUserGlobalSettings
+    if ($curGlobal -and ($curGlobal -match "DXGIEffects=1028")) {
+        $cleaned = ($curGlobal -replace "DXGIEffects=1028;?", "").Trim()
+        if ($cleaned -eq "") {
+            Remove-ItemProperty -Path $gpuPrefKey -Name "DirectXUserGlobalSettings" -ErrorAction SilentlyContinue
+        } else {
+            New-ItemProperty -Path $gpuPrefKey -Name "DirectXUserGlobalSettings" -PropertyType String -Value $cleaned -Force | Out-Null
+        }
+    }
+    Write-Host "[Config] Disabled Windows Settings Auto SR toggle (restored strict per-game mode)." -ForegroundColor Green
+} else {
+    Write-Host "[Config] Strict per-game mode: global DXGIEffects is NOT modified (non-listed games stay untouched)." -ForegroundColor Green
+}
 
 # 2. Set SREXTPATH user environment variable
 [Environment]::SetEnvironmentVariable("SREXTPATH", $normDir, "User")

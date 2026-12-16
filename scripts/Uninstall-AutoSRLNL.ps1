@@ -44,9 +44,11 @@ if (Test-Path $gpuPrefKey) {
 [Environment]::SetEnvironmentVariable("SREXTPATH", $null, "User")
 Write-Host "[Removed] User environment variable SREXTPATH"
 
-if ($ResetD3DConfig) {
-    $d3dconfig = "$env:SystemRoot\System32\d3dconfig.exe"
-    if (Test-Path $d3dconfig) {
+$d3dconfig = "$env:SystemRoot\System32\d3dconfig.exe"
+if (Test-Path $d3dconfig) {
+    $sysSettingsExe = Join-Path $env:SystemRoot "ImmersiveControlPanel\SystemSettings.exe"
+    & $d3dconfig apps --remove $sysSettingsExe 2>$null | Out-Null
+    if ($ResetD3DConfig) {
         & $d3dconfig apps --clear | Out-Null
         Write-Host "[Cleared] d3dconfig app overrides"
     }
