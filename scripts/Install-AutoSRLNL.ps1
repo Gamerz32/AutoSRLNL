@@ -41,18 +41,34 @@ if ($normDir.Length -gt 63) {
 }
 
 function Test-GameHasAntiCheat([string]$ExePath) {
-    $exeDir = Split-Path -Parent $ExePath
-    $parentDir = Split-Path -Parent $exeDir
-    $scanDirs = @($exeDir)
-    # Check one level up for games whose exe is in bin/ or Win64/
-    if ($parentDir -and ($exeDir -match '(?i)\\(bin|win64|x64|retail|binaries)$')) {
-        $scanDirs += $parentDir
+    $leaf = Split-Path -Leaf $ExePath
+    if ($leaf -match '(?i)(_be\.exe$|_eac\.exe$|start_protected_game\.exe|easyanticheat|battleye)') {
+        return $leaf
     }
+
+    $exeDir = Split-Path -Parent $ExePath
+    $scanDirs = [System.Collections.Generic.List[string]]::new()
+    if ($exeDir) { [void]$scanDirs.Add($exeDir) }
+
+    # Walk up to 3 levels to reach the true game root (handles Unreal Engine <Game>\Binaries\Win64\*.exe)
+    # while stopping before shared library folders like steamapps\common or Epic Games.
+    $stopNames = @("common", "steamapps", "epic games", "games", "program files", "program files (x86)", "xboxgames")
+    $cur = $exeDir
+    for ($i = 0; $i -lt 3; $i++) {
+        $parent = Split-Path -Parent $cur
+        if (-not $parent -or $parent -eq $cur) { break }
+        $parentLeaf = (Split-Path -Leaf $parent).ToLowerInvariant()
+        if ($stopNames -contains $parentLeaf) { break }
+        [void]$scanDirs.Add($parent)
+        $cur = $parent
+    }
+
     $acPatterns = @(
-        "*EasyAntiCheat*", "*BattlEye*", "*BEService*", "*BEClient*",
+        "*EasyAntiCheat*", "start_protected_game.exe", "*BattlEye*", "*BEService*", "*BEClient*",
         "*EAAntiCheat*", "*vgc.exe", "*vgk.sys", "*randgrid*",
-        "*ACE-Guard*", "*mhyprot*", "*HoYoKProtect*", "*GameGuard*",
-        "*XIGNCODE*", "*FairFight*", "*AntiCheatExpert*"
+        "*ACE-Guard*", "*AntiCheatExpert*", "*SGuard*", "*TenProtect*",
+        "*mhyprot*", "*HoYoKProtect*", "*GameGuard*", "*nProtect*",
+        "*XIGNCODE*", "*FairFight*", "*EQU8*", "*DenuvoAntiCheat*", "*Wellbia*"
     )
     foreach ($dir in ($scanDirs | Select-Object -Unique)) {
         if (-not (Test-Path $dir)) { continue }
@@ -490,45 +506,73 @@ function Ensure-AutoSRLoadFromPathFeature([string]$ToolsRoot) {
         return
     }
 
+    # Pinned ViVeTool v0.3.4 (Intel/AMD x64) release URL and verified SHA-256 digests
+    $pinnedViveUrl     = "https://github.com/thebookisclosed/ViVe/releases/download/v0.3.4/ViVeTool-v0.3.4-IntelAmd.zip"
+    $pinnedZipSha256   = "CC27F073F3FE5DD2C3D947FAF558FD4B2F8E34454F812689B0D65EE8A52E4147"
+    $pinnedExeSha256   = "D3B69C982622A26AD0B37C65B8F006B5139E50AEB45FDA68734A33CA28706DEA"
+
     # Check if vivetool.exe is already installed on PATH or in $ToolsRoot\vivetool
     $viveExe = $null
+    $isManagedVive = $false
     $cmd = Get-Command vivetool.exe -ErrorAction SilentlyContinue
     if ($cmd) {
         $viveExe = $cmd.Source
     } else {
         $localVive = Join-Path $ToolsRoot "vivetool\ViVeTool.exe"
-        if (Test-Path $localVive) { $viveExe = $localVive }
+        if (Test-Path $localVive) {
+            $localHash = (Get-FileHash -Path $localVive -Algorithm SHA256).Hash
+            if ($localHash -eq $pinnedExeSha256) {
+                $viveExe = $localVive
+                $isManagedVive = $true
+            } else {
+                Write-Warning "Cached ViVeTool.exe hash mismatch; re-downloading pinned v0.3.4..."
+            }
+        }
     }
 
     if (-not $viveExe) {
-        Write-Host "[ViVeTool] Fetching latest ViVeTool release from GitHub..." -ForegroundColor Cyan
+        Write-Host "[ViVeTool] Downloading pinned ViVeTool v0.3.4 (IntelAmd) from GitHub..." -ForegroundColor Cyan
         try {
-            $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/thebookisclosed/ViVe/releases/latest" -TimeoutSec 20
-            $asset = $rel.assets | Where-Object { $_.name -match 'IntelAmd\.zip$' } | Select-Object -First 1
-            if (-not $asset) {
-                $asset = $rel.assets | Where-Object { $_.name -match '\.zip$' -and $_.name -notmatch 'ARM64' } | Select-Object -First 1
-            }
-            if (-not $asset) { throw "No x64 ViVeTool ZIP asset found in latest release." }
-            $dlUrl = [string]$asset.browser_download_url
-            if ($dlUrl -notmatch '^https://github\.com/thebookisclosed/ViVe/releases/download/') {
-                throw "Blocked unexpected ViVeTool download URL: $dlUrl"
-            }
-
             $viveDir = Join-Path $ToolsRoot "vivetool"
             New-Item -ItemType Directory -Force -Path $viveDir | Out-Null
-            $safeZipName = Split-Path -Leaf $asset.name
-            $zipPath = Join-Path $viveDir $safeZipName
-            & curl.exe -fsSL -o $zipPath $dlUrl
+            $zipPath = Join-Path $viveDir "ViVeTool-v0.3.4-IntelAmd.zip"
+            & curl.exe -fsSL -o $zipPath $pinnedViveUrl
+            if ($LASTEXITCODE -ne 0 -or -not (Test-Path $zipPath)) {
+                throw "Failed to download ViVeTool archive."
+            }
+
+            $actualZipHash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash
+            if ($actualZipHash -ne $pinnedZipSha256) {
+                Remove-Item $zipPath -Force -ErrorAction SilentlyContinue
+                throw "ViVeTool ZIP SHA-256 mismatch! Expected $pinnedZipSha256, got $actualZipHash."
+            }
+
             Expand-ArchiveSafe $zipPath $viveDir
             Remove-Item $zipPath -Force -ErrorAction SilentlyContinue
             $found = Get-ChildItem -Path $viveDir -Recurse -Filter "ViVeTool.exe" | Select-Object -First 1
             if (-not $found) { throw "ViVeTool.exe not found after extraction." }
+
+            $actualExeHash = (Get-FileHash -Path $found.FullName -Algorithm SHA256).Hash
+            if ($actualExeHash -ne $pinnedExeSha256) {
+                Remove-Item $found.FullName -Force -ErrorAction SilentlyContinue
+                throw "Extracted ViVeTool.exe SHA-256 mismatch! Expected $pinnedExeSha256, got $actualExeHash."
+            }
+
             $viveExe = $found.FullName
-            Write-Host "[ViVeTool] Installed to $viveExe" -ForegroundColor Green
+            $isManagedVive = $true
+            Write-Host "[ViVeTool] Verified (SHA-256 OK) and installed to $viveExe" -ForegroundColor Green
         } catch {
-            Write-Warning "Failed to download ViVeTool: $($_.Exception.Message)"
+            Write-Warning "Failed to download/verify ViVeTool: $($_.Exception.Message)"
             Write-Host "You can download ViVeTool manually from https://github.com/thebookisclosed/ViVe/releases and run:" -ForegroundColor Yellow
             Write-Host "  vivetool /enable /id:60066416" -ForegroundColor Yellow
+            return
+        }
+    }
+
+    if ($isManagedVive) {
+        $preRunHash = (Get-FileHash -Path $viveExe -Algorithm SHA256).Hash
+        if ($preRunHash -ne $pinnedExeSha256) {
+            Write-Warning "Refusing to elevate ViVeTool.exe: SHA-256 verification failed ($preRunHash)."
             return
         }
     }
