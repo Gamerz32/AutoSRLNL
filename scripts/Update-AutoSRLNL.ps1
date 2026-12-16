@@ -73,15 +73,22 @@ Write-Host "=== AutoSRLNL Runtime Updater ===" -ForegroundColor Cyan
 $sourceDir = $null
 $tempExtract = $null
 
-# If -MsixPath was not passed, check for a bundled .msixbundle / .msix in package\
+# If -MsixPath was not passed, auto-detect a .msixbundle / .msix in:
+#   1) <RepoRoot>\package\   2) <RepoRoot>\ (next to Install.cmd)   3) parent folder (e.g. Downloads\)
 if ($MsixPath -eq "") {
-    $pkgFolder = Join-Path $RepoRoot "package"
-    if (Test-Path $pkgFolder) {
-        $bundled = Get-ChildItem -Path $pkgFolder -File -ErrorAction SilentlyContinue |
+    $searchDirs = @(
+        (Join-Path $RepoRoot "package"),
+        $RepoRoot,
+        (Split-Path -Parent $RepoRoot)
+    ) | Where-Object { $_ -and (Test-Path $_) }
+
+    foreach ($dir in $searchDirs) {
+        $bundled = Get-ChildItem -Path $dir -File -ErrorAction SilentlyContinue |
                    Where-Object { $_.Extension -in ".msixbundle", ".msix", ".appxbundle", ".appx" } |
                    Sort-Object LastWriteTime -Descending | Select-Object -First 1
         if ($bundled) {
             $MsixPath = $bundled.FullName
+            break
         }
     }
 }
