@@ -55,8 +55,22 @@ if (Test-Path $logoPath) {
 
 $script:ActionButtons = @()
 $script:ActiveProcess = $null
+$script:ActiveProbe   = $null
+$script:ActiveProbeTimer = $null
 $script:SuppressItemCheck = $false
 $script:DetectedGames = @()
+
+$form.Add_FormClosing({
+    if ($null -ne $script:ActiveProbeTimer) {
+        try { $script:ActiveProbeTimer.Stop(); $script:ActiveProbeTimer.Dispose() } catch {}
+        $script:ActiveProbeTimer = $null
+    }
+    if ($null -ne $script:ActiveProbe) {
+        try { if (-not $script:ActiveProbe.HasExited) { $script:ActiveProbe.Kill() } } catch {}
+        try { $script:ActiveProbe.Dispose() } catch {}
+        $script:ActiveProbe = $null
+    }
+})
 
 function Set-ActionsEnabled([bool]$Enabled) {
     foreach ($b in $script:ActionButtons) { $b.Enabled = $Enabled }
@@ -479,11 +493,7 @@ $btnVerifyNpu.Add_Click({
         $p.EnableRaisingEvents = $true
         $p.SynchronizingObject = $form
 
-        [void]$p.Start()
-        $outTask = $p.StandardOutput.ReadToEndAsync()
-        $errTask = $p.StandardError.ReadToEndAsync()
-
-        $probeState = [pscustomobject]@{ Done = $false }
+        $probeState = [pscustomobject]@{ Done = $false; OutTask = $null; ErrTask = $null }
         $timer = New-Object System.Windows.Forms.Timer
         $timer.Interval = 15000
 
@@ -492,8 +502,10 @@ $btnVerifyNpu.Add_Click({
             $probeState.Done = $true
             $timer.Stop()
             $timer.Dispose()
+            $script:ActiveProbeTimer = $null
             try { if (-not $p.HasExited) { $p.Kill() } } catch {}
             try { $p.Dispose() } catch {}
+            $script:ActiveProbe = $null
             Set-ActionsEnabled $true
             [System.Windows.Forms.MessageBox]::Show(
                 "NPU verification timed out after 15 seconds while initializing SuperResExt.dll.`n`nMake sure your Intel NPU driver is up to date and try again.",
@@ -503,15 +515,18 @@ $btnVerifyNpu.Add_Click({
             ) | Out-Null
         }.GetNewClosure())
 
+        # Subscribe to Exited BEFORE starting the process to avoid missing fast exits
         $p.add_Exited({
             param($sender, $e)
             if ($probeState.Done) { return }
             $probeState.Done = $true
             $timer.Stop()
             $timer.Dispose()
+            $script:ActiveProbeTimer = $null
+            $script:ActiveProbe = $null
             $code = $sender.ExitCode
-            $out = if ($outTask.Wait(2000)) { $outTask.Result } else { "" }
-            $err = if ($errTask.Wait(2000)) { $errTask.Result } else { "" }
+            $out = if ($probeState.OutTask -and $probeState.OutTask.Wait(2000)) { $probeState.OutTask.Result } else { "" }
+            $err = if ($probeState.ErrTask -and $probeState.ErrTask.Wait(2000)) { $probeState.ErrTask.Result } else { "" }
             $sender.Dispose()
             Set-ActionsEnabled $true
 
@@ -534,7 +549,12 @@ $btnVerifyNpu.Add_Click({
             }
         }.GetNewClosure())
 
+        $script:ActiveProbe = $p
+        $script:ActiveProbeTimer = $timer
         $timer.Start()
+        [void]$p.Start()
+        $probeState.OutTask = $p.StandardOutput.ReadToEndAsync()
+        $probeState.ErrTask = $p.StandardError.ReadToEndAsync()
     } catch {
         Set-ActionsEnabled $true
         [System.Windows.Forms.MessageBox]::Show("Failed to run NPU probe: $($_.Exception.Message)", "Verify NPU", "OK", "Error") | Out-Null
