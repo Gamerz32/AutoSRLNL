@@ -93,7 +93,7 @@ When you run **`Install.cmd`**, it automatically sets up **Balanced** mode for y
 > [!TIP]
 > **Switch modes in-game:** Press **`Win + G`** to open Xbox Game Bar and toggle Auto SR between **Quality** (your chosen AI upscaler) and **Performance** (ultra-fast mode) at any time.
 
-To change your default mode later, open PowerShell in the extracted folder and run one of these:
+To change your default mode later, open **`AutoSRLNL-UI.cmd`** and pick a mode—or run one of these in PowerShell:
 
 ```powershell
 # Balanced (Default)
@@ -113,21 +113,21 @@ To change your default mode later, open PowerShell in the extracted folder and r
 <details>
 <summary><strong>🛡️ Will this get me banned in multiplayer / anti-cheat games?</strong></summary>
 
-No. AutoSRLNL **never** turns on Auto SR globally across all games. It only enables Auto SR for individual compatible games, and it automatically scans each game folder for common anti-cheat files (Easy Anti-Cheat, BattlEye, Vanguard, EA Anti-Cheat, etc.) and skips them. Untouched games run 100% normally as if AutoSRLNL wasn't installed.
+No. By default, AutoSRLNL **never** turns on Auto SR globally across all games (unless you explicitly opt into the experimental Windows Settings toggle). It only enables Auto SR for individual compatible games, and it automatically scans each game folder (including nested Unreal Engine folders) for common anti-cheat files (Easy Anti-Cheat, BattlEye, Vanguard, EA Anti-Cheat, ACE, etc.) and skips them. Untouched games run 100% normally as if AutoSRLNL wasn't installed.
 
 </details>
 
 <details>
 <summary><strong>🎮 Do I need to manually add my games?</strong></summary>
 
-No! During installation, AutoSRLNL reads Microsoft's official Auto SR compatibility list built right into Windows 11 (which Windows Update keeps fresh automatically) and enables any matching games you already have installed from Steam, Epic Games, Ubisoft, or GOG.
+No! During installation, AutoSRLNL reads Microsoft's official Auto SR compatibility list built right into Windows 11 (which Windows Update keeps fresh automatically) and detects matching games you already have installed from Steam, Epic Games, **Xbox Game Pass**, Ubisoft, or GOG.
 
 </details>
 
 <details>
 <summary><strong>➕ How do I manually add or remove a specific game?</strong></summary>
 
-Open PowerShell in the AutoSRLNL folder and point to the game's `.exe` file:
+Open **`AutoSRLNL-UI.cmd`** to check/uncheck detected games or click **Add Game (.exe)...**, or run these commands in PowerShell:
 
 ```powershell
 # Add a game
@@ -162,9 +162,9 @@ Everything is cleanly reverted by running **`Uninstall.cmd`**.
 
 ## 🔄 Updating & Uninstalling
 
-- **To Check Status / Troubleshoot:** Double-click **`Status.cmd`** (or click **Copy Diagnostics** inside `AutoSRLNL-UI.cmd`) to see your NPU, Auto SR version, active mode, feature `60066416` status, and enabled games.
+- **To Check Status / Troubleshoot:** Double-click **`Status.cmd`** (or click **Verify NPU** / **Copy Diagnostics** inside `AutoSRLNL-UI.cmd`) to verify your NPU, Auto SR version, active mode, feature `60066416` status, and enabled games.
 - **To Update:** Double-click **`Update.cmd`** whenever Microsoft releases a new Auto SR package or you want to refresh your setup.
-- **To Uninstall:** Double-click **`Uninstall.cmd`** (or run `.\scripts\Uninstall-AutoSRLNL.ps1 -ResetD3DConfig`) to cleanly remove all settings, environment variables, and staged files.
+- **To Uninstall:** Double-click **`Uninstall.cmd`** (or click **Uninstall** in `AutoSRLNL-UI.cmd`) to cleanly remove all AutoSRLNL settings, environment variables, and staged files without touching your other Direct3D settings.
 
 ---
 
@@ -184,6 +184,9 @@ Everything is cleanly reverted by running **`Uninstall.cmd`**.
 # Skip automatic game library scanning
 .\scripts\Install-AutoSRLNL.ps1 -NoAutoDetectGames
 
+# Experimental (Not Recommended): enable the global Windows Settings Auto SR toggle
+.\scripts\Install-AutoSRLNL.ps1 -EnableWindowsSettingsToggle
+
 # Update from a local .msixbundle / .msix file
 .\scripts\Update-AutoSRLNL.ps1 -MsixPath "C:\Path\To\Microsoft.AutoSuperResolution.msixbundle" -PrecompileNPU
 ```
@@ -192,9 +195,9 @@ Everything is cleanly reverted by running **`Uninstall.cmd`**.
 Requires Visual Studio with C++ Desktop Build Tools (`vcvars64.bat`). Microsoft's proprietary DLLs are never bundled in the ZIP—the installer pulls them from each target PC's installed Auto SR package.
 
 ```powershell
-.\scripts\Build-Package.ps1 -Version 1.0.0
+.\scripts\Build-Package.ps1 -Version 1.2.2
 ```
 
-Outputs `dist\AutoSRLNL-v1.0.0-win64.zip`.
+Outputs `dist\AutoSRLNL-v1.2.2-win64.zip`.
 
 </details>
