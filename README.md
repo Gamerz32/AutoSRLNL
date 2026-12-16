@@ -50,18 +50,22 @@ Normally, Microsoft only unlocks Auto SR on Snapdragon X, AMD Ryzen AI, and Inte
 ## 📥 Installation
 
 <div align="center">
+  <a href="https://apps.microsoft.com/detail/9pdjp3d6hqk2">
+    <img src="https://img.shields.io/badge/1.%20Get%20Auto%20SR%20from%20Microsoft%20Store-0078D4?style=for-the-badge&logo=microsoftstore&logoColor=white" alt="Get Auto SR from Microsoft Store" />
+  </a>
+  &nbsp;
   <a href="https://github.com/Gamerz32/AutoSRLNL/releases/latest">
-    <img src="https://img.shields.io/badge/Download%20from%20GitHub%20Releases-0078D4?style=for-the-badge&logo=github&logoColor=white" alt="Download from GitHub Releases" />
+    <img src="https://img.shields.io/badge/2.%20Download%20AutoSRLNL%20from%20Releases-2EA44F?style=for-the-badge&logo=github&logoColor=white" alt="Download AutoSRLNL from GitHub Releases" />
   </a>
 </div>
 
 <br />
 
 1. **Install Microsoft Auto SR:**
-   Go to the [**Releases**](https://github.com/Gamerz32/AutoSRLNL/releases/latest) page, download **`Microsoft.AutoSuperResolution*.msixbundle`** (or `.msix`), and double-click it to install using Windows 11's built-in **App Installer**.
+   Open the [**Microsoft Store — Automatic Super Resolution**](https://apps.microsoft.com/detail/9pdjp3d6hqk2) page and install it.
 
 2. **Run AutoSRLNL:**
-   From the same Releases page, download and extract **`AutoSRLNL-v*-win64.zip`**, then double-click **`Install.cmd`**.
+   Go to the [**Releases**](https://github.com/Gamerz32/AutoSRLNL/releases/latest) page, download and extract **`AutoSRLNL-v*-win64.zip`**, then double-click **`Install.cmd`**.
    - It automatically selects **Balanced** mode for you (no extra choices needed).
    - It scans your game libraries and enables Auto SR only for safe, compatible games.
 
@@ -137,7 +141,7 @@ Open PowerShell in the AutoSRLNL folder and point to the game's `.exe` file:
 <details>
 <summary><strong>🔄 What happens when Microsoft updates Auto SR?</strong></summary>
 
-Just install the newer Microsoft Auto SR update (from the Microsoft Store or our Releases page) and double-click **`Update.cmd`**. If Microsoft ever adds official Lunar Lake models in a future update, `Update.cmd` will automatically use them!
+Just update **Automatic Super Resolution** from the [**Microsoft Store**](https://apps.microsoft.com/detail/9pdjp3d6hqk2) and double-click **`Update.cmd`**. If Microsoft ever adds official Lunar Lake models in a future update, `Update.cmd` will automatically use them!
 
 </details>
 
