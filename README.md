@@ -24,11 +24,10 @@
 
 ### Useful Options
 ```powershell
-# Choose SR model preset (QuickSRNetSmall [default], XLSR, or Sharpen3x3)
-# Quality mode uses the selected trained SR model; Performance mode (_p) uses 105 FPS Sharpen3x3
-.\scripts\Install-AutoSRLNL.ps1 -ModelPreset QuickSRNetSmall
-.\scripts\Install-AutoSRLNL.ps1 -ModelPreset XLSR
-.\scripts\Install-AutoSRLNL.ps1 -ModelPreset Sharpen3x3
+# Switch between Balanced (default), Quality, and Performance modes
+.\scripts\Install-AutoSRLNL.ps1 -ModelPreset QuickSRNetSmall   # Balanced
+.\scripts\Install-AutoSRLNL.ps1 -ModelPreset XLSR              # Quality
+.\scripts\Install-AutoSRLNL.ps1 -ModelPreset Sharpen3x3        # Performance
 
 # Fetch the latest compatible-games.json from GitHub (default) or a custom URL
 .\scripts\Install-AutoSRLNL.ps1 -GamesListUrl "https://raw.githubusercontent.com/Gamerz32/AutoSRLNL/main/config/compatible-games.json"
@@ -64,20 +63,23 @@ Outputs `dist\AutoSRLNL-v1.0.0-win64.zip`.
 
 ---
 
-## Lunar Lake NPU 4000 Benchmarks (`1920x1200`, `UINT8` NHWC `[1, 1200, 1920, 4]`)
+## Choosing a Mode (Balanced, Quality, or Performance)
 
-Measured on **Intel Core Ultra 7 268V (Lunar Lake, NPU 4000 / `DEV_643E`)** using Microsoft's bundled `onnxruntime.dll` + `OpenVINOExecutionProvider` (`NPU_QDQ_OPTIMIZATION: YES`, 30 timed frames after 5 warmup frames):
+When you run **`Install.cmd`**, it automatically picks **Balanced** for you—you don't have to choose anything unless you want to.
 
-| Model | Type | Avg Latency | Throughput | Notes |
-|---|---|---|---|---|
-| **QuickSRNetSmall (`w8a8`)** | Trained DIV2K 4× SR CNN (INT8) | **23.59 ms** | **42.4 FPS** | Real trained neural SR, wrapped via `tools\wrap_sr_onnx.cpp` |
-| **XLSR (`w8a8`)** | Trained DIV2K 4× SR CNN (INT8) | **27.06 ms** | **37.0 FPS** | Sharper multi-branch trained SR, wrapped via `tools\wrap_sr_onnx.cpp` |
-| **Sharpen3x3 (FP16)** | Lightweight 3×3 Detail Filter | **9.44 ms** | **105.9 FPS** | Default offline preset, ideal for 60–120 FPS targets |
+| Mode | Preset Name | Speed on Lunar Lake NPU | Best For |
+|---|---|---|---|
+| **Balanced** *(Default)* | `QuickSRNetSmall` | ~42 FPS | Best mix of sharper AI visuals and smooth performance for most games |
+| **Quality** | `XLSR` | ~37 FPS | Best image sharpness and detail (great for slower-paced or story games) |
+| **Performance** | `Sharpen3x3` | ~105 FPS | Maximum framerate and fastest response (great for 60–120 FPS games) |
 
-### Wrapping a Trained SR Model (`QuickSRNetSmall` or `XLSR`)
-`tools\wrap_sr_onnx.cpp` wraps any Qualcomm AI Hub `w8a8` `UINT8` NCHW 3-channel SR `.onnx` + `.data` model into a single self-contained Auto SR `UINT8` NHWC `[1, H, W, 4]` `.onnx` file (preserving Alpha):
+> **Tip:** In Xbox Game Bar (`Win + G`), switching Auto SR between **Quality** and **Performance** lets you swap on the fly between your chosen AI upscaler (`Balanced` or `Quality`) and the ultra-fast `Performance` mode.
+
+To switch modes at any time:
 ```powershell
-.\bin\wrap_sr_onnx.exe <src_w8a8.onnx> <out_autosr.onnx> 1920 1200 4
+.\scripts\Install-AutoSRLNL.ps1 -ModelPreset QuickSRNetSmall   # Balanced (Default)
+.\scripts\Install-AutoSRLNL.ps1 -ModelPreset XLSR              # Quality
+.\scripts\Install-AutoSRLNL.ps1 -ModelPreset Sharpen3x3        # Performance
 ```
 
 ---
